@@ -11,10 +11,12 @@ Contents
   4. Calendar alignment (each market's own calendar as master)
   5. Forecasting: HAR features and target, walk-forward splits, losses,
      definitions of calm, high-volatility and shock weeks
+  6. Diebold-Mariano tests with Newey-West (HAC) standard errors
 
 Code drafted with Claude Code (Anthropic); declared in the paper's tools appendix.
 """
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -367,6 +369,20 @@ def qlike(var_true: pd.Series, var_forecast: pd.Series) -> pd.Series:
     return ratio - np.log(ratio) - 1
 
 
+# Drafted with Claude Code (Anthropic): both losses of one model's forecasts, one value per day
+def forecast_losses(target_log: pd.Series, forecasts: pd.DataFrame) -> pd.DataFrame:
+    """
+    MSE (log) and QLIKE on each forecast day, for forecasts from
+    walk_forward_forecasts (columns log_forecast and s2). QLIKE uses the
+    bias-corrected variance forecast exp(log_forecast + s2 / 2), the same
+    rule for every model.
+    """
+    var_forecast = np.exp(forecasts["log_forecast"] + 0.5 * forecasts["s2"])
+    return pd.DataFrame({
+        "MSE (log)": mse_log(target_log, forecasts["log_forecast"]),
+        "QLIKE": qlike(np.exp(target_log), var_forecast)})
+
+
 # Drafted with Claude Code (Anthropic): fixed definitions of turbulent weeks (set before any ML results)
 HIGH_VOL_QUANTILE = 0.80   # high-volatility week: past-22-day volatility in the top 20%
 SHOCK_QUANTILE = 0.90      # shock week: rise in volatility to next week in the top 10%
@@ -398,3 +414,45 @@ def turbulence_flags(train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
                          "high_vol_threshold": high_vol_threshold,
                          "shock_threshold": shock_threshold},
                         index=test.index)
+
+
+# ---------------------------------------------------------------
+# 6. Diebold-Mariano tests
+# ---------------------------------------------------------------
+# Drafted with Claude Code (Anthropic): number of Newey-West lags in the Diebold-Mariano tests
+DM_LAGS = 22   # one trading month: covers the 5-day overlap (needs >= 4) and loss clustering
+
+
+# Drafted with Claude Code (Anthropic): Newey-West long-run variance of a series
+def newey_west_variance(x, lags: int) -> float:
+    """
+    Long-run variance of x (Newey and West, 1987): the variance of x plus
+    twice its autocovariances up to `lags`, with Bartlett weights
+    1 - k / (lags + 1) that fall linearly to zero, which keeps it positive.
+    """
+    x = np.asarray(x, dtype=float)
+    x = x - x.mean()
+    n = len(x)
+    long_run = x @ x / n
+    for k in range(1, lags + 1):
+        weight = 1 - k / (lags + 1)
+        long_run += 2 * weight * (x[k:] @ x[:-k]) / n
+    return float(long_run)
+
+
+# Drafted with Claude Code (Anthropic): Diebold-Mariano test of equal forecast accuracy
+def diebold_mariano(loss_model: pd.Series, loss_benchmark: pd.Series,
+                    lags: int = DM_LAGS) -> dict:
+    """
+    Diebold-Mariano (1995) test that two forecasts are equally accurate.
+    d = loss_model - loss_benchmark on each forecast day, and
+        DM = mean(d) / sqrt(newey_west_variance(d, lags) / n),
+    approximately standard normal. Negative DM: the model has the lower
+    loss. The p-value is two-sided: 2 * (1 - Phi(|DM|)) = erfc(|DM| / sqrt 2).
+    Newey-West standard errors, because consecutive 5-day targets overlap
+    and losses cluster in turbulent periods.
+    """
+    assert loss_model.index.equals(loss_benchmark.index)
+    d = (loss_model - loss_benchmark).to_numpy()
+    stat = d.mean() / math.sqrt(newey_west_variance(d, lags) / len(d))
+    return {"DM statistic": stat, "p-value": math.erfc(abs(stat) / math.sqrt(2))}
