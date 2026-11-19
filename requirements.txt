@@ -1,0 +1,8 @@
+# Drafted with Claude Code (Anthropic): packages the code imports or needs to run the notebooks.
+# Versions are those installed in the project's .venv (Python 3.12.4).
+# Install with:  pip install -r requirements.txt
+numpy==2.5.5
+pandas==3.1.1
+yfinance==1.8.0      # downloads the SMI and S&P 500 from Yahoo Finance
+ipykernel==7.4.0     # runs the notebooks with this environment
+nbconvert==7.17.2    # runs a notebook top to bottom from the terminal

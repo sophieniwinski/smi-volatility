@@ -1,0 +1,79 @@
+dataset,check,value
+smi,dates out of order,0
+smi,duplicate dates,0
+smi,missing: Adj Close,0
+smi,missing: Close,0
+smi,missing: High,0
+smi,missing: Low,0
+smi,missing: Open,0
+smi,missing: Volume,0
+smi,rows in sample,6989
+smi,values <= 0,0
+spx,dates out of order,0
+spx,duplicate dates,0
+spx,missing: Adj Close,0
+spx,missing: Close,0
+spx,missing: High,0
+spx,missing: Low,0
+spx,missing: Open,0
+spx,missing: Volume,0
+spx,rows in sample,7000
+spx,values <= 0,0
+vix,dates out of order,0
+vix,duplicate dates,0
+vix,missing: VIXCLS,227
+vix,rows in sample,7261
+vix,values <= 0,0
+chfusd,dates out of order,0
+chfusd,duplicate dates,0
+chfusd,missing: DEXSZUS,282
+chfusd,rows in sample,7261
+chfusd,values <= 0,0
+smi,flagged: copied_open,23
+smi,flagged: flat_day,4
+smi,flagged: inconsistent,0
+spx,flagged: copied_open,2006
+spx,flagged: flat_day,0
+spx,flagged: inconsistent,0
+vix,missing values,227
+vix,missing on US trading days,0
+vix,longest gap (calendar days),7
+vix,longest gap ends on,2001-09-17
+vix,outside plausible range,0
+chfusd,missing values,282
+chfusd,missing on US trading days,62
+chfusd,longest gap (calendar days),5
+chfusd,longest gap ends on,2014-12-29
+chfusd,outside plausible range,0
+smi,dropped: flat day (exchange closed),4
+smi,clean trading days,6985
+smi,estimator rule,"Garman-Klass, Parkinson on copied-open days"
+smi,days using Parkinson,19
+smi,copied-open days kept,19
+smi,...of which high or low equals the copied open,6
+spx,dropped: flat day (exchange closed),0
+spx,clean trading days,7000
+spx,estimator rule,Parkinson on every day
+spx,days using Parkinson,7000
+spx,copied-open days kept,2006
+spx,...of which high or low equals the copied open,621
+smi,vix: days without a value,0
+smi,vix: days with a carried-forward value,139
+smi,vix: oldest value used (calendar days),4
+smi,vix: oldest value used on,2001-09-14
+smi,chfusd: days without a value,0
+smi,chfusd: days with a carried-forward value,217
+smi,chfusd: oldest value used (calendar days),3
+smi,chfusd: oldest value used on,1999-01-18
+spx,vix: days without a value,0
+spx,vix: days with a carried-forward value,0
+spx,vix: oldest value used (calendar days),0
+spx,vix: oldest value used on,1999-01-04
+spx,chfusd: days without a value,0
+spx,chfusd: days with a carried-forward value,62
+spx,chfusd: oldest value used (calendar days),3
+spx,chfusd: oldest value used on,1999-10-11
+calendar,Swiss trading days (clean sample),6985
+calendar,...with no VIX that day (US holiday),139
+calendar,...with no USD/CHF rate that day,217
+calendar,US trading days with no SMI (Swiss holiday),188

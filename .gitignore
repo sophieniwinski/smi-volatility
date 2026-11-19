@@ -1,0 +1,18 @@
+# Drafted with Claude Code (Anthropic): files that must not be committed
+
+# Python environment and caches
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Raw data: Yahoo Finance and Cboe data may not be redistributed.
+# Run code/01_get_data.py to download them again.
+data/raw/
+
+# Clean data contain the same Yahoo Finance and Cboe values.
+# Run code/01_get_data.py, then code/02_clean.ipynb, to rebuild them.
+data/clean/
+
+# Editor and system files
+.vscode/
+.DS_Store
