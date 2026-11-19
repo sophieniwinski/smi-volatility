@@ -245,6 +245,34 @@ def har_dataset(var_daily: pd.Series, horizon: int = HORIZON) -> pd.DataFrame:
     return df.dropna()
 
 
+# Drafted with Claude Code (Anthropic): number of past days in the expanded feature set
+N_LAGS = 22
+
+
+# Drafted with Claude Code (Anthropic): expanded feature set for ridge, LASSO, boosted trees and the LSTM
+def lag_features(clean: pd.DataFrame, n_lags: int = N_LAGS) -> pd.DataFrame:
+    """
+    Expanded feature set, the same for every model except HAR. For forecast
+    day t and k = 0 .. n_lags-1 (k = 0 is day t itself):
+      log_var_lag{k} - log daily variance of day t-k
+      ret_lag{k}     - daily log return of day t-k, ln(Close / previous Close)
+      neg_ret_lag{k} - the same return if it is negative, else 0. With both
+                       columns a fall can move volatility differently from a
+                       rise of the same size (leverage effect).
+      log_vix        - log of the VIX on day t, used only by the "+ VIX" models
+    Every column uses only information known on day t.
+    """
+    log_var = np.log(clean["var_daily"])
+    ret = np.log(clean["Close"]).diff()
+    neg_ret = ret.clip(upper=0)
+    columns = {}
+    for name, series in [("log_var", log_var), ("ret", ret), ("neg_ret", neg_ret)]:
+        for k in range(n_lags):
+            columns[f"{name}_lag{k}"] = series.shift(k)
+    columns["log_vix"] = np.log(clean["vix"])
+    return pd.DataFrame(columns, index=clean.index)
+
+
 # Drafted with Claude Code (Anthropic): expanding-window walk-forward, one test year at a time
 def walk_forward_splits(data: pd.DataFrame, first_test_year: int) -> list:
     """
@@ -268,26 +296,58 @@ def walk_forward_splits(data: pd.DataFrame, first_test_year: int) -> list:
 CV_SPLITS = 5
 
 
-# Drafted with Claude Code (Anthropic): forecast-error variance from time-series cross-validation
-def cv_error_variance(model, X: pd.DataFrame, y: pd.Series,
-                      n_splits: int = CV_SPLITS, gap: int = HORIZON) -> float:
+# Drafted with Claude Code (Anthropic): the time-series cross-validation used for tuning and for s2
+def time_series_cv() -> TimeSeriesSplit:
     """
-    Mean squared forecast error of `model` in time-series cross-validation
-    inside one training window. TimeSeriesSplit cuts the window into
-    n_splits + 1 consecutive blocks; each block from the second on is
-    forecast by a copy of the model fitted on all earlier blocks. The `gap`
-    rows just before each validation block are left out of fitting, because
-    their 5-day targets reach into that block.
-    Used as s2 in the bias correction exp(forecast + s2/2), with the same
-    rule for every model: s2 is measured on data the model has not seen.
+    TimeSeriesSplit inside one training window: the window is cut into
+    CV_SPLITS + 1 consecutive blocks, and each block from the second on is
+    forecast by a model fitted on all earlier blocks. The HORIZON rows just
+    before each validation block are left out of fitting, because their
+    5-day targets reach into that block. The same folds tune every model's
+    penalty and measure s2.
+    """
+    return TimeSeriesSplit(n_splits=CV_SPLITS, gap=HORIZON)
+
+
+# Drafted with Claude Code (Anthropic): forecast-error variance from time-series cross-validation
+def cv_error_variance(model, X: pd.DataFrame, y: pd.Series) -> float:
+    """
+    Mean squared forecast error of `model` over the validation blocks of
+    time_series_cv() inside one training window. Used as s2 in the bias
+    correction exp(forecast + s2/2), with the same rule for every model:
+    s2 is measured on data the model has not been fitted on.
     """
     errors = []
-    folds = TimeSeriesSplit(n_splits=n_splits, gap=gap)
-    for fit_rows, val_rows in folds.split(X):
+    for fit_rows, val_rows in time_series_cv().split(X):
         fitted = clone(model).fit(X.iloc[fit_rows], y.iloc[fit_rows])
         errors.append(y.iloc[val_rows].to_numpy()
                       - fitted.predict(X.iloc[val_rows]))
     return float(np.mean(np.concatenate(errors) ** 2))
+
+
+# Drafted with Claude Code (Anthropic): fit a fresh model in each training window and forecast its test year
+def walk_forward_forecasts(make_model, splits: list, features: list):
+    """
+    For each (year, train, test) in `splits`:
+      1. make_model() returns a new, unfitted model. If it is a GridSearchCV,
+         fitting it tunes the penalty with time_series_cv() inside the
+         training window, then refits the best model on the whole window.
+      2. s2 = cv_error_variance of that final model in the training window.
+      3. The final model forecasts the log target of every test day.
+    Returns (forecasts, fitted): `forecasts` has columns log_forecast and s2;
+    `fitted` maps each test year to the fitted model (or GridSearchCV).
+    """
+    forecasts, fitted = [], {}
+    for year, train, test in splits:
+        X, y = train[features], train["target"]
+        model = make_model().fit(X, y)
+        # a GridSearchCV keeps the tuned model in best_estimator_; other models are used as they are
+        final = getattr(model, "best_estimator_", model)
+        forecasts.append(pd.DataFrame(
+            {"log_forecast": final.predict(test[features]),
+             "s2": cv_error_variance(final, X, y)}, index=test.index))
+        fitted[year] = model
+    return pd.concat(forecasts), fitted
 
 
 # Drafted with Claude Code (Anthropic): squared error on the log scale, one value per day

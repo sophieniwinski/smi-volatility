@@ -11,7 +11,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 - **Design (2×2):** linear vs non-linear models, each with and without the VIX, so that gains from non-linearity are separated from gains from extra information. Models: HAR, HAR-X, ridge, LASSO, gradient-boosted trees, a small LSTM.
 - **Evaluation:** expanding-window walk-forward forecasts, MSE and QLIKE losses, Diebold–Mariano tests, calm vs turbulent periods. The S&P 500 is used as a robustness check.
 
-**Status:** data download and cleaning (stages 1–2) are done. Modelling and figures (stages 3–4) are in progress.
+**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, ridge and LASSO so far; the other models, the tests and the figures (stage 4) are in progress.
 
 ## Repository structure
 
@@ -19,7 +19,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 code/
   01_get_data.py      download the raw data
   02_clean.ipynb      data checks, daily variance, calendar alignment
-  03_model.ipynb      (in progress) models and walk-forward evaluation
+  03_model.ipynb      models and walk-forward evaluation (HAR, ridge, LASSO so far)
   04_figures.ipynb    (in progress) figures for the paper
   helpers.py          shared functions: sample dates, estimators, checks, alignment
 data/raw/             downloaded data (not in the repository, see "Data")
@@ -54,7 +54,7 @@ From the project root, with the environment activated:
 ```bash
 python code/01_get_data.py                                                # 1. download
 jupyter nbconvert --to notebook --execute --inplace code/02_clean.ipynb   # 2. clean
-jupyter nbconvert --to notebook --execute --inplace code/03_model.ipynb   # 3. models (HAR so far)
+jupyter nbconvert --to notebook --execute --inplace code/03_model.ipynb   # 3. models (HAR, ridge, LASSO so far)
 ```
 
 Each notebook runs top to bottom in a freshly started kernel; opening it and choosing *Run All* gives the same result.
@@ -63,7 +63,7 @@ Each notebook runs top to bottom in a freshly started kernel; opening it and cho
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv` | about 5 s |
-| `03_model.ipynb` | HAR so far; results shown in the notebook, nothing saved yet | about 5 s |
+| `03_model.ipynb` | `tables/smi_lasso_features.csv`; other results shown in the notebook for now | about 1.5 min |
 
 Times measured on a laptop (Apple silicon).
 
