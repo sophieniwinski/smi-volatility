@@ -9,6 +9,8 @@ Contents
   2. Daily variance estimators: Garman-Klass (1980) and Parkinson (1980)
   3. Data-quality checks on OHLC prices and on the FRED series
   4. Calendar alignment (each market's own calendar as master)
+  5. Forecasting: HAR features and target, walk-forward splits, losses,
+     definitions of calm, high-volatility and shock weeks
 
 Code drafted with Claude Code (Anthropic); declared in the paper's tools appendix.
 """
@@ -17,6 +19,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
+from sklearn.model_selection import TimeSeriesSplit
 
 # ---------------------------------------------------------------
 # 1. Settings
@@ -210,3 +214,127 @@ def align_to_calendar(calendar: pd.DatetimeIndex,
     obs["obs_date"] = obs.index
     left = pd.DataFrame(index=pd.DatetimeIndex(calendar, name="date"))
     return pd.merge_asof(left, obs, left_index=True, right_index=True)
+
+
+# ---------------------------------------------------------------
+# 5. Forecasting: features, target, walk-forward splits, losses
+# ---------------------------------------------------------------
+# Drafted with Claude Code (Anthropic): forecast horizon shared by all models
+HORIZON = 5   # forecast the mean variance of the next 5 trading days
+
+
+# Drafted with Claude Code (Anthropic): HAR features and the 5-day-ahead target
+def har_dataset(var_daily: pd.Series, horizon: int = HORIZON) -> pd.DataFrame:
+    """
+    One row per forecast day t (forecast made after the close of day t):
+      log_var_1d, log_var_5d, log_var_22d - log of the mean daily variance
+          over days t, t-4..t and t-21..t (information known on day t)
+      target     - log of the mean daily variance over days t+1..t+horizon
+      target_end - date of day t+horizon, when the target is fully known
+    Rows without 22 days of history or without a complete target are dropped.
+    """
+    df = pd.DataFrame(index=var_daily.index)
+    df["log_var_1d"] = np.log(var_daily)
+    df["log_var_5d"] = np.log(var_daily.rolling(5).mean())
+    df["log_var_22d"] = np.log(var_daily.rolling(22).mean())
+    # rolling(horizon).mean() on day t+horizon covers days t+1..t+horizon;
+    # shift(-horizon) moves that value back to row t
+    df["target"] = np.log(var_daily.rolling(horizon).mean().shift(-horizon))
+    dates = pd.Series(var_daily.index, index=var_daily.index)
+    df["target_end"] = dates.shift(-horizon)
+    return df.dropna()
+
+
+# Drafted with Claude Code (Anthropic): expanding-window walk-forward, one test year at a time
+def walk_forward_splits(data: pd.DataFrame, first_test_year: int) -> list:
+    """
+    Expanding-window walk-forward with one test period per calendar year.
+    For each year from `first_test_year` to the last year in `data`:
+      test  - all forecast days in that year
+      train - all earlier forecast days whose target was fully known before
+              the first test day (column `target_end`). This removes the last
+              rows before the test year, whose 5-day targets overlap it.
+    Returns a list of (year, train, test).
+    """
+    splits = []
+    for year in range(first_test_year, data.index.max().year + 1):
+        test = data.loc[str(year)]
+        train = data[data["target_end"] < test.index[0]]
+        splits.append((year, train, test))
+    return splits
+
+
+# Drafted with Claude Code (Anthropic): number of cross-validation folds inside each training window
+CV_SPLITS = 5
+
+
+# Drafted with Claude Code (Anthropic): forecast-error variance from time-series cross-validation
+def cv_error_variance(model, X: pd.DataFrame, y: pd.Series,
+                      n_splits: int = CV_SPLITS, gap: int = HORIZON) -> float:
+    """
+    Mean squared forecast error of `model` in time-series cross-validation
+    inside one training window. TimeSeriesSplit cuts the window into
+    n_splits + 1 consecutive blocks; each block from the second on is
+    forecast by a copy of the model fitted on all earlier blocks. The `gap`
+    rows just before each validation block are left out of fitting, because
+    their 5-day targets reach into that block.
+    Used as s2 in the bias correction exp(forecast + s2/2), with the same
+    rule for every model: s2 is measured on data the model has not seen.
+    """
+    errors = []
+    folds = TimeSeriesSplit(n_splits=n_splits, gap=gap)
+    for fit_rows, val_rows in folds.split(X):
+        fitted = clone(model).fit(X.iloc[fit_rows], y.iloc[fit_rows])
+        errors.append(y.iloc[val_rows].to_numpy()
+                      - fitted.predict(X.iloc[val_rows]))
+    return float(np.mean(np.concatenate(errors) ** 2))
+
+
+# Drafted with Claude Code (Anthropic): squared error on the log scale, one value per day
+def mse_log(target_log: pd.Series, forecast_log: pd.Series) -> pd.Series:
+    """Squared forecast error of log variance; its average is the MSE."""
+    return (target_log - forecast_log) ** 2
+
+
+# Drafted with Claude Code (Anthropic): QLIKE loss on the variance level, one value per day
+def qlike(var_true: pd.Series, var_forecast: pd.Series) -> pd.Series:
+    """
+    QLIKE loss (Patton, 2011), normalised so that a perfect forecast gives 0:
+        L = var_true / var_forecast - log(var_true / var_forecast) - 1
+    Under-predicting the variance costs more than over-predicting it.
+    """
+    ratio = var_true / var_forecast
+    return ratio - np.log(ratio) - 1
+
+
+# Drafted with Claude Code (Anthropic): fixed definitions of turbulent weeks (set before any ML results)
+HIGH_VOL_QUANTILE = 0.80   # high-volatility week: past-22-day volatility in the top 20%
+SHOCK_QUANTILE = 0.90      # shock week: rise in volatility to next week in the top 10%
+
+
+# Drafted with Claude Code (Anthropic): classify each test week as high-volatility, shock or calm
+def turbulence_flags(train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
+    """
+    Classify each forecast day t of the test year (it stands for the week
+    t+1..t+5 that it forecasts). Thresholds come from the training window.
+      high_vol - past-22-day volatility (log_var_22d, known on day t) above
+                 the HIGH_VOL_QUANTILE of the training window
+      shock    - log change in volatility from this week (t-4..t) to next
+                 week (t+1..t+5), 0.5 * (target - log_var_5d), above the
+                 SHOCK_QUANTILE of the training window. Known only after
+                 t+5: used to group the evaluation, never as a model input.
+      calm     - neither high_vol nor shock
+    Also returns the two thresholds, which are the same for the whole year.
+    """
+    vol_change_train = 0.5 * (train["target"] - train["log_var_5d"])
+    vol_change_test = 0.5 * (test["target"] - test["log_var_5d"])
+    high_vol_threshold = train["log_var_22d"].quantile(HIGH_VOL_QUANTILE)
+    shock_threshold = vol_change_train.quantile(SHOCK_QUANTILE)
+
+    high_vol = test["log_var_22d"] > high_vol_threshold
+    shock = vol_change_test > shock_threshold
+    return pd.DataFrame({"high_vol": high_vol, "shock": shock,
+                         "calm": ~high_vol & ~shock,
+                         "high_vol_threshold": high_vol_threshold,
+                         "shock_threshold": shock_threshold},
+                        index=test.index)
