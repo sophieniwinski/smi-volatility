@@ -341,7 +341,7 @@ class TunedBoostedTrees:
       1. For each combination of `param_grid` (e.g. max_depth and
          min_samples_leaf), grow trees on each fitting block of
          time_series_cv() and record the validation MSE after every tree,
-         averaged over the folds (_cv_curve). Trees are added `patience` at a
+         averaged over the folds (cv_curve). Trees are added `patience` at a
          time, and growing stops when the average validation MSE has not
          improved over the last `patience` trees, or at `max_trees`.
       2. Keep the combination and the number of trees with the lowest average
@@ -366,8 +366,12 @@ class TunedBoostedTrees:
         return HistGradientBoostingRegressor(early_stopping=False,
                                              random_state=self.seed, **params)
 
-    def _cv_curve(self, X: pd.DataFrame, y: pd.Series, params: dict) -> np.ndarray:
-        """Average validation MSE over the folds after 1, 2, 3, ... trees."""
+    def cv_curve(self, X: pd.DataFrame, y: pd.Series, params: dict) -> np.ndarray:
+        """
+        Average validation MSE over the folds after 1, 2, 3, ... trees, for one
+        combination of settings. With patience equal to max_trees, all
+        max_trees trees are grown: the full curve, without early stopping.
+        """
         folds = list(time_series_cv().split(X))
         # warm_start=True: each new fit() keeps the trees grown so far and adds trees up to max_iter
         models = [self._new_model(warm_start=True, **params) for _ in folds]
@@ -389,7 +393,7 @@ class TunedBoostedTrees:
 
     def fit(self, X: pd.DataFrame, y: pd.Series):
         combinations = list(ParameterGrid(self.param_grid))
-        self.cv_curves_ = [self._cv_curve(X, y, params) for params in combinations]
+        self.cv_curves_ = [self.cv_curve(X, y, params) for params in combinations]
         best = int(np.argmin([curve.min() for curve in self.cv_curves_]))
         n_trees = int(self.cv_curves_[best].argmin()) + 1
         self.best_params_ = {**combinations[best], "n_trees": n_trees}

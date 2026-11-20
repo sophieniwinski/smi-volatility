@@ -63,9 +63,11 @@ Each notebook runs top to bottom in a freshly started kernel; opening it and cho
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv` | about 5 s |
-| `03_model.ipynb` | `tables/smi_losses.csv`, `tables/smi_dm_tests.csv`, `tables/smi_losses_by_group.csv`, `tables/smi_dm_by_group.csv`, `tables/smi_feature_check.csv`, `tables/smi_lasso_features.csv` | about 11 min, of which about 10 min for the boosted trees |
+| `03_model.ipynb` | `tables/smi_losses.csv`, `tables/smi_dm_tests.csv`, `tables/smi_losses_by_group.csv`, `tables/smi_mean_error_by_group.csv`, `tables/smi_dm_by_group.csv`, `tables/smi_feature_check.csv`, `tables/smi_lasso_features.csv` | about 11 min, of which about 10 min for the boosted trees |
 
 Times measured on a laptop (Apple silicon).
+
+`03_model.ipynb` also has an optional cell, switched off by default (`RUN_GRID_TESTS = False`), that reruns the preliminary tests behind the boosted-tree tuning grid and writes `tables/smi_gbt_grid_tests.csv`. It adds about 10 minutes.
 
 ## Data
 
