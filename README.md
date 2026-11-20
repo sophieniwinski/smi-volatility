@@ -11,7 +11,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 - **Design (2×2):** linear vs non-linear models, each with and without the VIX, so that gains from non-linearity are separated from gains from extra information. Models: HAR, HAR-X, ridge, LASSO, gradient-boosted trees, a small LSTM.
 - **Evaluation:** expanding-window walk-forward forecasts, MSE and QLIKE losses, Diebold–Mariano tests, calm vs turbulent periods. The S&P 500 is used as a robustness check.
 
-**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge and LASSO, with Diebold–Mariano tests; the boosted trees, the LSTM, the S&P 500 repeat and the figures (stage 4) are in progress.
+**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO and gradient-boosted trees, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks; the LSTM, the S&P 500 repeat and the figures (stage 4) are in progress.
 
 ## Repository structure
 
@@ -19,9 +19,9 @@ The project asks whether non-linear machine-learning models forecast next-week v
 code/
   01_get_data.py      download the raw data
   02_clean.ipynb      data checks, daily variance, calendar alignment
-  03_model.ipynb      models, walk-forward evaluation and tests (HAR, HAR-X, ridge, LASSO so far)
+  03_model.ipynb      models, walk-forward evaluation and tests (HAR, HAR-X, ridge, LASSO, boosted trees so far)
   04_figures.ipynb    (in progress) figures for the paper
-  helpers.py          shared functions: sample dates, estimators, checks, alignment
+  helpers.py          shared functions: sample dates, estimators, checks, alignment, walk-forward, losses, tests
 data/raw/             downloaded data (not in the repository, see "Data")
 data/clean/           clean data written by 02_clean.ipynb (not in the repository, see "Data")
 tables/               tables written by the code (e.g. cleaning_log.csv)
@@ -63,7 +63,7 @@ Each notebook runs top to bottom in a freshly started kernel; opening it and cho
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv` | about 5 s |
-| `03_model.ipynb` | `tables/smi_dm_tests.csv`, `tables/smi_feature_check.csv`, `tables/smi_lasso_features.csv`; other results shown in the notebook for now | about 1–1.5 min |
+| `03_model.ipynb` | `tables/smi_losses.csv`, `tables/smi_dm_tests.csv`, `tables/smi_losses_by_group.csv`, `tables/smi_dm_by_group.csv`, `tables/smi_feature_check.csv`, `tables/smi_lasso_features.csv` | about 11 min, of which about 10 min for the boosted trees |
 
 Times measured on a laptop (Apple silicon).
 
@@ -95,6 +95,7 @@ Code drafted with Claude Code (Anthropic) and reviewed by the author. Every code
 - Corsi, F. (2009). A simple approximate long-memory model of realized volatility. *Journal of Financial Econometrics*, 7(2), 174–196.
 - Corsi, F., & Renò, R. (2012). Discrete-time volatility forecasting with persistent leverage effect and the link with continuous-time volatility modeling. *Journal of Business & Economic Statistics*, 30(3), 368–380.
 - Diebold, F. X., & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*, 13(3), 253–263.
+- Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. *Annals of Statistics*, 29(5), 1189–1232.
 - Garman, M. B., & Klass, M. J. (1980). On the estimation of security price volatilities from historical data. *Journal of Business*, 53(1), 67–78.
 - Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708.
 - Parkinson, M. (1980). The extreme value method for estimating the variance of the rate of return. *Journal of Business*, 53(1), 61–65.

@@ -9,8 +9,9 @@ Contents
   2. Daily variance estimators: Garman-Klass (1980) and Parkinson (1980)
   3. Data-quality checks on OHLC prices and on the FRED series
   4. Calendar alignment (each market's own calendar as master)
-  5. Forecasting: HAR features and target, walk-forward splits, losses,
-     definitions of calm, high-volatility and shock weeks
+  5. Forecasting: HAR features and target, walk-forward splits, tuning of
+     the boosted trees, losses, definitions of calm, high-volatility and
+     shock weeks
   6. Diebold-Mariano tests with Newey-West (HAC) standard errors
 
 Code drafted with Claude Code (Anthropic); declared in the paper's tools appendix.
@@ -22,7 +23,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.model_selection import TimeSeriesSplit
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import ParameterGrid, TimeSeriesSplit
 
 # ---------------------------------------------------------------
 # 1. Settings
@@ -39,6 +41,9 @@ RAW_DIR = ROOT / "data" / "raw"
 CLEAN_DIR = ROOT / "data" / "clean"
 TABLE_DIR = ROOT / "tables"
 FIG_DIR = ROOT / "figures"
+
+# Drafted with Claude Code (Anthropic): one random seed for every model that has a random step
+RANDOM_SEED = 42
 
 
 # ---------------------------------------------------------------
@@ -327,17 +332,85 @@ def cv_error_variance(model, X: pd.DataFrame, y: pd.Series) -> float:
     return float(np.mean(np.concatenate(errors) ** 2))
 
 
+# Drafted with Claude Code (Anthropic): boosted trees tuned inside one training window, the number of trees read off the cross-validation curve
+class TunedBoostedTrees:
+    """
+    Gradient-boosted trees (scikit-learn's HistGradientBoostingRegressor),
+    tuned inside one training window. It is used like GridSearchCV, so that
+    walk_forward_forecasts works with it unchanged. fit(X, y):
+      1. For each combination of `param_grid` (e.g. max_depth and
+         min_samples_leaf), grow trees on each fitting block of
+         time_series_cv() and record the validation MSE after every tree,
+         averaged over the folds (_cv_curve). Trees are added `patience` at a
+         time, and growing stops when the average validation MSE has not
+         improved over the last `patience` trees, or at `max_trees`.
+      2. Keep the combination and the number of trees with the lowest average
+         validation MSE. This is early stopping on the same folds, with the
+         same 5-day gap, that tune every other model.
+      3. Refit that model on the whole window: best_estimator_, with its
+         settings in best_params_ and its validation MSE in best_score_.
+    scikit-learn's built-in early stopping is switched off: it holds out a
+    random 10% of the rows, whose overlapping 5-day targets share days with
+    the training rows next to them, so it would stop too late.
+    """
+
+    def __init__(self, param_grid: dict, max_trees: int, patience: int,
+                 seed: int = RANDOM_SEED):
+        self.param_grid = param_grid
+        self.max_trees = max_trees
+        self.patience = patience
+        self.seed = seed
+
+    def _new_model(self, **params) -> HistGradientBoostingRegressor:
+        """An unfitted model; no random hold-out, fixed seed."""
+        return HistGradientBoostingRegressor(early_stopping=False,
+                                             random_state=self.seed, **params)
+
+    def _cv_curve(self, X: pd.DataFrame, y: pd.Series, params: dict) -> np.ndarray:
+        """Average validation MSE over the folds after 1, 2, 3, ... trees."""
+        folds = list(time_series_cv().split(X))
+        # warm_start=True: each new fit() keeps the trees grown so far and adds trees up to max_iter
+        models = [self._new_model(warm_start=True, **params) for _ in folds]
+        n_trees = 0
+        while n_trees < self.max_trees:
+            n_trees = min(n_trees + self.patience, self.max_trees)
+            fold_curves = []
+            for model, (fit_rows, val_rows) in zip(models, folds):
+                model.set_params(max_iter=n_trees)
+                model.fit(X.iloc[fit_rows], y.iloc[fit_rows])
+                y_val = y.iloc[val_rows].to_numpy()
+                # staged_predict: the forecasts after 1, 2, ..., n_trees trees
+                fold_curves.append([np.mean((y_val - pred) ** 2)
+                                    for pred in model.staged_predict(X.iloc[val_rows])])
+            curve = np.mean(fold_curves, axis=0)
+            if curve.argmin() < n_trees - self.patience:   # no improvement in the last `patience` trees
+                break
+        return curve
+
+    def fit(self, X: pd.DataFrame, y: pd.Series):
+        combinations = list(ParameterGrid(self.param_grid))
+        self.cv_curves_ = [self._cv_curve(X, y, params) for params in combinations]
+        best = int(np.argmin([curve.min() for curve in self.cv_curves_]))
+        n_trees = int(self.cv_curves_[best].argmin()) + 1
+        self.best_params_ = {**combinations[best], "n_trees": n_trees}
+        self.best_score_ = float(self.cv_curves_[best].min())
+        self.best_estimator_ = self._new_model(max_iter=n_trees, **combinations[best])
+        self.best_estimator_.fit(X, y)
+        return self
+
+
 # Drafted with Claude Code (Anthropic): fit a fresh model in each training window and forecast its test year
 def walk_forward_forecasts(make_model, splits: list, features: list):
     """
     For each (year, train, test) in `splits`:
-      1. make_model() returns a new, unfitted model. If it is a GridSearchCV,
-         fitting it tunes the penalty with time_series_cv() inside the
-         training window, then refits the best model on the whole window.
+      1. make_model() returns a new, unfitted model. If it is a GridSearchCV
+         or a TunedBoostedTrees, fitting it tunes the model with
+         time_series_cv() inside the training window, then refits the best
+         model on the whole window.
       2. s2 = cv_error_variance of that final model in the training window.
       3. The final model forecasts the log target of every test day.
     Returns (forecasts, fitted): `forecasts` has columns log_forecast and s2;
-    `fitted` maps each test year to the fitted model (or GridSearchCV).
+    `fitted` maps each test year to the fitted model (or the tuning object).
     """
     forecasts, fitted = [], {}
     for year, train, test in splits:
