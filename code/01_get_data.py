@@ -30,7 +30,7 @@ SOURCES = {"smi": "Yahoo Finance (^SSMI)", "spx": "Yahoo Finance (^GSPC)",
            "vix": "FRED (VIXCLS)", "chfusd": "FRED (DEXSZUS)"}
 
 
-# Drownload one Yahoo Finance ticker
+# Download one Yahoo Finance ticker
 def download_yahoo(ticker: str, start: str, end: str) -> pd.DataFrame:
     """Daily open/high/low/close/volume from Yahoo Finance.
     yfinance excludes the `end` date itself: end="2026-10-31" returns data
