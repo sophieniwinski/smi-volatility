@@ -27,11 +27,11 @@ from sklearn.model_selection import ParameterGrid, TimeSeriesSplit
 # ---------------------------------------------------------------
 # 1. Settings
 # ---------------------------------------------------------------
-# Drafted with Claude Code (Anthropic): sample dates shared by every stage
+# Sample dates shared by every stage
 SAMPLE_START = "1999-01-01"   # SMI opens are unreliable before 1999
 SAMPLE_END = "2026-10-31"     # fixed end (a Saturday): last trading day is 2026-10-30
 
-# Drafted with Claude Code (Anthropic): project folders, located from this
+# Project folders, located from this
 # file's own position (code/helpers.py -> project root is one level up),
 # so no absolute path is ever written in the code
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,14 +40,14 @@ CLEAN_DIR = ROOT / "data" / "clean"
 TABLE_DIR = ROOT / "tables"
 FIG_DIR = ROOT / "figures"
 
-# Drafted with Claude Code (Anthropic): one random seed for every model that has a random step
+# One random seed for every model that has a random step
 RANDOM_SEED = 42
 
 
 # ---------------------------------------------------------------
 # 2. Daily variance estimators
 # ---------------------------------------------------------------
-# Drafted with Claude Code (Anthropic): Garman-Klass daily variance
+# Garman-Klass daily variance
 def garman_klass_var(prices: pd.DataFrame) -> pd.Series:
     """
     Daily Garman-Klass (1980) variance from open, high, low and close:
@@ -59,7 +59,7 @@ def garman_klass_var(prices: pd.DataFrame) -> pd.Series:
     return 0.5 * hl**2 - (2 * np.log(2) - 1) * co**2
 
 
-# Drafted with Claude Code (Anthropic): Parkinson daily variance
+# Parkinson daily variance
 def parkinson_var(prices: pd.DataFrame) -> pd.Series:
     """
     Daily Parkinson (1980) variance from the high and low only:
@@ -70,7 +70,7 @@ def parkinson_var(prices: pd.DataFrame) -> pd.Series:
     return hl**2 / (4 * np.log(2))
 
 
-# Drafted with Claude Code (Anthropic): choose the estimator day by day
+# Choose the estimator day by day
 def daily_variance(flagged: pd.DataFrame,
                    parkinson_only: bool = False) -> pd.DataFrame:
     """
@@ -93,7 +93,7 @@ def daily_variance(flagged: pd.DataFrame,
                         index=flagged.index)
 
 
-# Drafted with Claude Code (Anthropic): daily variance -> annualised volatility
+# Daily variance -> annualised volatility
 def annualised_vol(var: pd.Series) -> pd.Series:
     """Annualised volatility in % (252 trading days): 100 * sqrt(252 * var).
     Only for reading and plotting; the models use the daily variance."""
@@ -103,7 +103,7 @@ def annualised_vol(var: pd.Series) -> pd.Series:
 # ---------------------------------------------------------------
 # 3. Data-quality checks
 # ---------------------------------------------------------------
-# Drafted with Claude Code (Anthropic): basic checks for any dataset
+# Basic checks for any dataset
 def basic_checks(df: pd.DataFrame, start: str, end: str) -> pd.Series:
     """
     Basic checks on one raw dataset:
@@ -125,7 +125,7 @@ def basic_checks(df: pd.DataFrame, start: str, end: str) -> pd.Series:
     return pd.Series(out)
 
 
-# Drafted with Claude Code (Anthropic): flag suspicious days in OHLC data
+# Flag suspicious days in OHLC data
 def flag_problem_days(prices: pd.DataFrame) -> pd.DataFrame:
     """
     Add three True/False columns:
@@ -143,7 +143,7 @@ def flag_problem_days(prices: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# Drafted with Claude Code (Anthropic): count flagged days per year
+# Count flagged days per year
 def checks_by_year(flagged: pd.DataFrame) -> pd.DataFrame:
     """Number of trading days and of flagged days in each year."""
     table = flagged.groupby(flagged.index.year).agg(
@@ -158,7 +158,7 @@ def checks_by_year(flagged: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
-# Drafted with Claude Code (Anthropic): gaps and implausible values in a FRED series
+# Gaps and implausible values in a FRED series
 def check_fred_series(series: pd.Series, us_trading_days: pd.DatetimeIndex,
                       low: float, high: float) -> pd.Series:
     """
@@ -182,7 +182,7 @@ def check_fred_series(series: pd.Series, us_trading_days: pd.DatetimeIndex,
     })
 
 
-# Drafted with Claude Code (Anthropic): largest day-to-day moves of a series
+# Largest day-to-day moves of a series
 def largest_jumps(series: pd.Series, n: int = 5) -> pd.DataFrame:
     """The n largest daily changes in absolute value, as log changes in %."""
     available = series.dropna()
@@ -193,7 +193,7 @@ def largest_jumps(series: pd.Series, n: int = 5) -> pd.DataFrame:
                          "log change %": change.loc[top].round(1)})
 
 
-# Drafted with Claude Code (Anthropic): days with the widest high-low range
+# Days with the widest high-low range
 def largest_ranges(flagged: pd.DataFrame, n: int = 20) -> pd.DataFrame:
     """The n days with the largest daily range, ln(High/Low) in %."""
     df = flagged.copy()
@@ -205,7 +205,7 @@ def largest_ranges(flagged: pd.DataFrame, n: int = 20) -> pd.DataFrame:
 # ---------------------------------------------------------------
 # 4. Calendar alignment
 # ---------------------------------------------------------------
-# Drafted with Claude Code (Anthropic): put a series on another calendar
+# Put a series on another calendar
 def align_to_calendar(calendar: pd.DatetimeIndex,
                       series: pd.Series) -> pd.DataFrame:
     """
@@ -224,11 +224,11 @@ def align_to_calendar(calendar: pd.DatetimeIndex,
 # ---------------------------------------------------------------
 # 5. Forecasting: features, target, walk-forward splits, losses
 # ---------------------------------------------------------------
-# Drafted with Claude Code (Anthropic): forecast horizon shared by all models
+# Forecast horizon shared by all models
 HORIZON = 5   # forecast the mean variance of the next 5 trading days
 
 
-# Drafted with Claude Code (Anthropic): HAR features and the 5-day-ahead target
+# HAR features and the 5-day-ahead target
 def har_dataset(var_daily: pd.Series, horizon: int = HORIZON) -> pd.DataFrame:
     """
     One row per forecast day t (forecast made after the close of day t):
@@ -250,11 +250,11 @@ def har_dataset(var_daily: pd.Series, horizon: int = HORIZON) -> pd.DataFrame:
     return df.dropna()
 
 
-# Drafted with Claude Code (Anthropic): number of past days in the expanded feature set
+# Number of past days in the expanded feature set
 N_LAGS = 22
 
 
-# Drafted with Claude Code (Anthropic): expanded feature set for ridge, LASSO, boosted trees and the LSTM
+# Expanded feature set for ridge, LASSO, boosted trees and the LSTM
 def lag_features(clean: pd.DataFrame, n_lags: int = N_LAGS) -> pd.DataFrame:
     """
     Expanded feature set, the same for every model except HAR. For forecast
@@ -278,7 +278,7 @@ def lag_features(clean: pd.DataFrame, n_lags: int = N_LAGS) -> pd.DataFrame:
     return pd.DataFrame(columns, index=clean.index)
 
 
-# Drafted with Claude Code (Anthropic): expanding-window walk-forward, one test year at a time
+# Expanding-window walk-forward, one test year at a time
 def walk_forward_splits(data: pd.DataFrame, first_test_year: int) -> list:
     """
     Expanding-window walk-forward with one test period per calendar year.
@@ -297,11 +297,11 @@ def walk_forward_splits(data: pd.DataFrame, first_test_year: int) -> list:
     return splits
 
 
-# Drafted with Claude Code (Anthropic): number of cross-validation folds inside each training window
+# Number of cross-validation folds inside each training window
 CV_SPLITS = 5
 
 
-# Drafted with Claude Code (Anthropic): the time-series cross-validation used for tuning and for s2
+# The time-series cross-validation used for tuning and for s2
 def time_series_cv() -> TimeSeriesSplit:
     """
     TimeSeriesSplit inside one training window: the window is cut into
@@ -314,7 +314,7 @@ def time_series_cv() -> TimeSeriesSplit:
     return TimeSeriesSplit(n_splits=CV_SPLITS, gap=HORIZON)
 
 
-# Drafted with Claude Code (Anthropic): forecast-error variance from time-series cross-validation
+# Forecast-error variance from time-series cross-validation
 def cv_error_variance(model, X: pd.DataFrame, y: pd.Series) -> float:
     """
     Mean squared forecast error of `model` over the validation blocks of
@@ -330,7 +330,7 @@ def cv_error_variance(model, X: pd.DataFrame, y: pd.Series) -> float:
     return float(np.mean(np.concatenate(errors) ** 2))
 
 
-# Drafted with Claude Code (Anthropic): boosted trees tuned inside one training window, the number of trees read off the cross-validation curve
+# Boosted trees tuned inside one training window, the number of trees read off the cross-validation curve
 class TunedBoostedTrees:
     """
     Gradient-boosted trees (scikit-learn's HistGradientBoostingRegressor),
@@ -401,7 +401,7 @@ class TunedBoostedTrees:
         return self
 
 
-# Drafted with Claude Code (Anthropic): fit a fresh model in each training window and forecast its test year
+# Fit a fresh model in each training window and forecast its test year
 def walk_forward_forecasts(make_model, splits: list, features: list):
     """
     For each (year, train, test) in `splits`:
@@ -427,13 +427,13 @@ def walk_forward_forecasts(make_model, splits: list, features: list):
     return pd.concat(forecasts), fitted
 
 
-# Drafted with Claude Code (Anthropic): squared error on the log scale, one value per day
+# Squared error on the log scale, one value per day
 def mse_log(target_log: pd.Series, forecast_log: pd.Series) -> pd.Series:
     """Squared forecast error of log variance; its average is the MSE."""
     return (target_log - forecast_log) ** 2
 
 
-# Drafted with Claude Code (Anthropic): QLIKE loss on the variance level, one value per day
+# QLIKE loss on the variance level, one value per day
 def qlike(var_true: pd.Series, var_forecast: pd.Series) -> pd.Series:
     """
     QLIKE loss (Patton, 2011), normalised so that a perfect forecast gives 0:
@@ -444,7 +444,7 @@ def qlike(var_true: pd.Series, var_forecast: pd.Series) -> pd.Series:
     return ratio - np.log(ratio) - 1
 
 
-# Drafted with Claude Code (Anthropic): both losses of one model's forecasts, one value per day
+# Both losses of one model's forecasts, one value per day
 def forecast_losses(target_log: pd.Series, forecasts: pd.DataFrame) -> pd.DataFrame:
     """
     MSE (log) and QLIKE on each forecast day, for forecasts from
@@ -458,12 +458,12 @@ def forecast_losses(target_log: pd.Series, forecasts: pd.DataFrame) -> pd.DataFr
         "QLIKE": qlike(np.exp(target_log), var_forecast)})
 
 
-# Drafted with Claude Code (Anthropic): fixed definitions of turbulent weeks (set before any ML results)
+# Fixed definitions of turbulent weeks (set before any ML results)
 HIGH_VOL_QUANTILE = 0.80   # high-volatility week: past-22-day volatility in the top 20%
 SHOCK_QUANTILE = 0.90      # shock week: rise in volatility to next week in the top 10%
 
 
-# Drafted with Claude Code (Anthropic): classify each test week as high-volatility, shock or calm
+# Classify each test week as high-volatility, shock or calm
 def turbulence_flags(train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
     """
     Classify each forecast day t of the test year (it stands for the week
@@ -494,11 +494,11 @@ def turbulence_flags(train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------
 # 6. Diebold-Mariano tests
 # ---------------------------------------------------------------
-# Drafted with Claude Code (Anthropic): number of Newey-West lags in the Diebold-Mariano tests
+# Number of Newey-West lags in the Diebold-Mariano tests
 DM_LAGS = 22   # one trading month: covers the 5-day overlap (needs >= 4) and loss clustering
 
 
-# Drafted with Claude Code (Anthropic): Newey-West long-run variance of a series
+# Newey-West long-run variance of a series
 def newey_west_variance(x, lags: int) -> float:
     """
     Long-run variance of x (Newey and West, 1987): the variance of x plus
@@ -515,7 +515,7 @@ def newey_west_variance(x, lags: int) -> float:
     return float(long_run)
 
 
-# Drafted with Claude Code (Anthropic): Diebold-Mariano test of equal forecast accuracy
+# Diebold-Mariano test of equal forecast accuracy
 def diebold_mariano(loss_model: pd.Series, loss_benchmark: pd.Series,
                     lags: int = DM_LAGS) -> dict:
     """

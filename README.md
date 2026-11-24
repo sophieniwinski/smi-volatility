@@ -90,7 +90,7 @@ Main cleaning decisions (details in `02_clean.ipynb`, counts in `tables/cleaning
 
 ## Use of AI tools
 
-Code drafted with Claude Code (Anthropic) and reviewed by the author. Every code block is marked "Drafted with Claude Code (Anthropic)". AI use is declared in the paper's tools appendix.
+Code optimized with Claude Code (Anthropic) and reviewed by the author. AI use is declared in the paper's tools appendix.
 
 ## References
 

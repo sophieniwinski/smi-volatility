@@ -20,7 +20,7 @@ import yfinance as yf
 
 import helpers as h   # sample dates and folders shared by all stages
 
-# Drafted with Claude Code (Anthropic): what to download and from where
+# What to download and from where
 DOWNLOAD_START = "1990-01-01"       # raw data: keep the full history
 YAHOO_TICKERS = {"smi": "^SSMI",    # Swiss Market Index (main analysis)
                  "spx": "^GSPC"}    # S&P 500 (robustness check)
@@ -30,7 +30,7 @@ SOURCES = {"smi": "Yahoo Finance (^SSMI)", "spx": "Yahoo Finance (^GSPC)",
            "vix": "FRED (VIXCLS)", "chfusd": "FRED (DEXSZUS)"}
 
 
-# Drafted with Claude Code (Anthropic): download one Yahoo Finance ticker
+# Drownload one Yahoo Finance ticker
 def download_yahoo(ticker: str, start: str, end: str) -> pd.DataFrame:
     """Daily open/high/low/close/volume from Yahoo Finance.
     yfinance excludes the `end` date itself: end="2026-10-31" returns data
@@ -49,7 +49,7 @@ def download_yahoo(ticker: str, start: str, end: str) -> pd.DataFrame:
     return df
 
 
-# Drafted with Claude Code (Anthropic): download one FRED series
+# Download one FRED series
 def download_fred(series_id: str, start: str, end: str) -> pd.DataFrame:
     """Daily FRED series between `start` and `end`. FRED marks missing
     values with '.'. The `end` date is excluded, as in yfinance, so both
@@ -60,7 +60,7 @@ def download_fred(series_id: str, start: str, end: str) -> pd.DataFrame:
     return df[(df.index >= start) & (df.index < end)]
 
 
-# Drafted with Claude Code (Anthropic): download everything, save, print a summary
+# Download everything, save, print a summary
 if __name__ == "__main__":
     h.RAW_DIR.mkdir(parents=True, exist_ok=True)
 

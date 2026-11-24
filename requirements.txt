@@ -1,4 +1,4 @@
-# Drafted with Claude Code (Anthropic): packages the code imports or needs to run the notebooks.
+# Packages the code imports or needs to run the notebooks.
 # Versions are those installed in the project's .venv (Python 3.12.4).
 # Install with:  pip install -r requirements.txt
 numpy==2.5.5
