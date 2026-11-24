@@ -1,10 +1,17 @@
 # Packages the code imports or needs to run the notebooks.
 # Versions are those installed in the project's .venv (Python 3.12.4).
 # Install with:  pip install -r requirements.txt
+
+# PyTorch's CPU-only builds: on Linux (e.g. Nuvolos) pip then installs torch 2.15.0+cpu
+# (about 200 MB) instead of the default build with GPU (CUDA) libraries (several GB).
+# On macOS the standard build is already CPU-only.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 numpy==2.5.5
 pandas==3.1.1
 yfinance==1.8.0      # downloads the SMI and S&P 500 from Yahoo Finance
 scikit-learn==1.9.1  # HAR (linear regression) and the machine-learning models
 threadpoolctl==3.8.0 # one core per boosted-tree fit (installed with scikit-learn, imported directly)
+torch==2.15.0        # the LSTM (PyTorch), run on the CPU
 ipykernel==7.4.0     # runs the notebooks with this environment
 nbconvert==7.17.2    # runs a notebook top to bottom from the terminal

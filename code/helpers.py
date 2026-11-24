@@ -13,6 +13,8 @@ Contents
      the boosted trees, losses, definitions of calm, high-volatility and
      shock weeks
   6. Diebold-Mariano tests with Newey-West (HAC) standard errors
+  7. LSTM (PyTorch): input sequences, the network, the number of epochs
+     chosen by early stopping on the same folds, the average of 5 seeds
 """
 
 import math
@@ -20,9 +22,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
+import torch
+from sklearn.base import BaseEstimator, clone
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.model_selection import ParameterGrid, TimeSeriesSplit
+from torch import nn
 
 # ---------------------------------------------------------------
 # 1. Settings
@@ -405,11 +409,13 @@ class TunedBoostedTrees:
 def walk_forward_forecasts(make_model, splits: list, features: list):
     """
     For each (year, train, test) in `splits`:
-      1. make_model() returns a new, unfitted model. If it is a GridSearchCV
-         or a TunedBoostedTrees, fitting it tunes the model with
+      1. make_model() returns a new, unfitted model. If it is a GridSearchCV,
+         a TunedBoostedTrees or a TunedLSTM, fitting it tunes the model with
          time_series_cv() inside the training window, then refits the best
          model on the whole window.
       2. s2 = cv_error_variance of that final model in the training window.
+         A TunedLSTM has already measured it on the same folds while it
+         chose its number of epochs (cv_s2_), so it is not measured twice.
       3. The final model forecasts the log target of every test day.
     Returns (forecasts, fitted): `forecasts` has columns log_forecast and s2;
     `fitted` maps each test year to the fitted model (or the tuning object).
@@ -420,9 +426,12 @@ def walk_forward_forecasts(make_model, splits: list, features: list):
         model = make_model().fit(X, y)
         # a GridSearchCV keeps the tuned model in best_estimator_; other models are used as they are
         final = getattr(model, "best_estimator_", model)
+        # s2: taken from the tuner if it has already measured it on the same folds, else measured here
+        s2 = getattr(model, "cv_s2_", None)
+        if s2 is None:
+            s2 = cv_error_variance(final, X, y)
         forecasts.append(pd.DataFrame(
-            {"log_forecast": final.predict(test[features]),
-             "s2": cv_error_variance(final, X, y)}, index=test.index))
+            {"log_forecast": final.predict(test[features]), "s2": s2}, index=test.index))
         fitted[year] = model
     return pd.concat(forecasts), fitted
 
@@ -531,3 +540,189 @@ def diebold_mariano(loss_model: pd.Series, loss_benchmark: pd.Series,
     d = (loss_model - loss_benchmark).to_numpy()
     stat = d.mean() / math.sqrt(newey_west_variance(d, lags) / len(d))
     return {"DM statistic": stat, "p-value": math.erfc(abs(stat) / math.sqrt(2))}
+
+
+# ---------------------------------------------------------------
+# 7. LSTM
+# ---------------------------------------------------------------
+# LSTM settings shared by every window (the hidden size is chosen in 03_model.ipynb on the first window)
+LSTM_CHANNELS = ["log_var", "ret", "neg_ret"]   # the three daily inputs, named as in lag_features
+LSTM_BATCH = 64                                 # days per mini-batch
+LSTM_LEARNING_RATE = 0.001                      # Adam's default step size
+LSTM_SEEDS = tuple(RANDOM_SEED + i for i in range(5))   # 42 .. 46: five networks, forecasts averaged
+
+
+# Expanded features (one row per forecast day) -> sequences of 22 days for the LSTM
+def lstm_sequences(X: pd.DataFrame) -> np.ndarray:
+    """
+    The same numbers as the 66 lag features (67 with log_vix), arranged as
+    sequences: an array of shape (forecast days, N_LAGS time steps, channels).
+    The time steps run from day t-21 (first) to day t (last), so the LSTM
+    reads the past in calendar order and ends on the most recent day.
+    Channels at each step: log variance, return and negative return of that
+    day; in the "+ VIX" version a fourth channel holds the log VIX of day t
+    at every step (the VIX enters only through its day-t value, as in ridge).
+    """
+    steps = []
+    for k in range(N_LAGS - 1, -1, -1):          # k = 21 (day t-21) first, k = 0 (day t) last
+        step = [X[f"{channel}_lag{k}"].to_numpy() for channel in LSTM_CHANNELS]
+        if "log_vix" in X.columns:
+            step.append(X["log_vix"].to_numpy())
+        steps.append(np.column_stack(step))
+    return np.stack(steps, axis=1)
+
+
+# The network: one LSTM layer, then a linear output from the state after day t
+class LSTMNet(nn.Module):
+    """
+    One LSTM layer (Hochreiter and Schmidhuber, 1997) with `hidden` units
+    reads the 22 days one at a time and updates its hidden state after each
+    day. A linear layer turns the hidden state after the last day (day t)
+    into the forecast of the standardised target.
+    """
+
+    def __init__(self, n_channels: int, hidden: int):
+        super().__init__()
+        self.lstm = nn.LSTM(n_channels, hidden, batch_first=True)
+        self.output = nn.Linear(hidden, 1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        states, _ = self.lstm(x)                  # hidden state after every time step
+        return self.output(states[:, -1]).squeeze(-1)   # forecast from the state after day t
+
+
+# One network (one seed) trained on one block of data, one epoch at a time
+class LSTMRun:
+    """
+    One LSTM fitted on the sequences `seq` and log targets `target`:
+      - Inputs are standardised with one mean and one standard deviation per
+        channel, computed on `seq` only (the fitting data). The target is
+        standardised the same way; forecasts are converted back to log variance.
+      - `seed` fixes the starting weights and the order of the mini-batches.
+      - train_epoch() passes once through the data in random mini-batches of
+        LSTM_BATCH days; after each mini-batch, Adam (Kingma and Ba, 2015)
+        moves the weights a small step to reduce the mean squared error.
+    """
+
+    def __init__(self, seq: np.ndarray, target: np.ndarray, hidden: int, seed: int,
+                 learning_rate: float = LSTM_LEARNING_RATE):
+        n_channels = seq.shape[2]
+        self.x_mean = seq.reshape(-1, n_channels).mean(axis=0)
+        self.x_sd = seq.reshape(-1, n_channels).std(axis=0)
+        self.y_mean, self.y_sd = target.mean(), target.std()
+        self.x = self._inputs(seq)
+        self.y = torch.tensor((target - self.y_mean) / self.y_sd, dtype=torch.float32)
+        torch.manual_seed(seed)                                # starting weights
+        self.net = LSTMNet(n_channels, hidden)
+        self.optimizer = torch.optim.Adam(self.net.parameters(), lr=learning_rate)
+        self.shuffle = torch.Generator().manual_seed(seed)    # order of the mini-batches
+
+    def _inputs(self, seq: np.ndarray) -> torch.Tensor:
+        """Standardise with the fitting data's means and sds; 32-bit numbers for PyTorch."""
+        return torch.tensor((seq - self.x_mean) / self.x_sd, dtype=torch.float32)
+
+    def train_epoch(self):
+        order = torch.randperm(len(self.y), generator=self.shuffle)
+        for start in range(0, len(order), LSTM_BATCH):
+            rows = order[start:start + LSTM_BATCH]
+            self.optimizer.zero_grad()                 # clear the gradients of the previous step
+            loss = torch.mean((self.net(self.x[rows]) - self.y[rows]) ** 2)
+            loss.backward()                            # gradient of the loss for every weight
+            self.optimizer.step()                      # one Adam step
+
+    def predict(self, seq: np.ndarray) -> np.ndarray:
+        with torch.no_grad():                          # forecasting only: no gradients needed
+            z = self.net(self._inputs(seq)).numpy()
+        return z * self.y_sd + self.y_mean             # back to log variance
+
+
+# The final LSTM: one network per seed, each trained for n_epochs, forecasts averaged
+class LSTMEnsemble(BaseEstimator):
+    """
+    One LSTMRun per seed in `seeds`, each trained for `n_epochs` epochs on
+    the same data; the forecast is the average of their forecasts. Averaging
+    over seeds removes most of the noise that comes from the random starting
+    weights and mini-batch order. A scikit-learn estimator (fit, predict,
+    clone), so cv_error_variance works with it.
+    """
+
+    def __init__(self, hidden: int, n_epochs: int,
+                 learning_rate: float = LSTM_LEARNING_RATE, seeds: tuple = LSTM_SEEDS):
+        self.hidden = hidden
+        self.n_epochs = n_epochs
+        self.learning_rate = learning_rate
+        self.seeds = seeds
+
+    def fit(self, X: pd.DataFrame, y: pd.Series):
+        seq, target = lstm_sequences(X), np.asarray(y, dtype=float)
+        self.runs_ = [LSTMRun(seq, target, self.hidden, seed, self.learning_rate)
+                      for seed in self.seeds]
+        for _ in range(self.n_epochs):
+            for run in self.runs_:
+                run.train_epoch()
+        return self
+
+    def predict(self, X: pd.DataFrame) -> np.ndarray:
+        seq = lstm_sequences(X)
+        return np.mean([run.predict(seq) for run in self.runs_], axis=0)
+
+
+# The LSTM tuned inside one training window: the number of epochs read off the cross-validation curve
+class TunedLSTM:
+    """
+    The LSTM ensemble with its number of epochs chosen by early stopping
+    inside one training window. Used like GridSearchCV, so that
+    walk_forward_forecasts works with it. fit(X, y):
+      1. On each fold of time_series_cv() (same folds and 5-day gap as every
+         other model), train one LSTMRun per seed on the fitting block, one
+         epoch at a time. After each epoch, forecast the validation block with
+         the average over the seeds and record the mean squared error over all
+         validation days of all folds (cv_curve_).
+      2. Stop when that error has not improved for `patience` epochs, or at
+         max_epochs.
+      3. n_epochs = the epoch with the lowest validation error. That lowest
+         error is cv_s2_, the s2 of the bias correction: it is exactly
+         cv_error_variance of the final model (same folds, same seeds, same
+         number of epochs), measured here so the 25 fold networks are not
+         trained twice.
+      4. Refit the ensemble on the whole window for n_epochs epochs:
+         best_estimator_, with n_epochs and the number of epochs run in
+         best_params_.
+    """
+
+    def __init__(self, hidden: int, max_epochs: int, patience: int,
+                 learning_rate: float = LSTM_LEARNING_RATE, seeds: tuple = LSTM_SEEDS):
+        self.hidden = hidden
+        self.max_epochs = max_epochs
+        self.patience = patience
+        self.learning_rate = learning_rate
+        self.seeds = seeds
+
+    def cv_curve(self, X: pd.DataFrame, y: pd.Series) -> np.ndarray:
+        """Validation MSE of the seed-averaged forecast after 1, 2, 3, ... epochs."""
+        seq, target = lstm_sequences(X), np.asarray(y, dtype=float)
+        folds = list(time_series_cv().split(X))
+        fold_runs = [[LSTMRun(seq[fit_rows], target[fit_rows], self.hidden, seed, self.learning_rate)
+                      for seed in self.seeds]
+                     for fit_rows, _ in folds]
+        curve = []
+        while len(curve) < self.max_epochs:
+            errors = []
+            for runs, (_, val_rows) in zip(fold_runs, folds):
+                for run in runs:
+                    run.train_epoch()
+                forecast = np.mean([run.predict(seq[val_rows]) for run in runs], axis=0)
+                errors.append(target[val_rows] - forecast)
+            curve.append(float(np.mean(np.concatenate(errors) ** 2)))
+            if len(curve) - 1 - int(np.argmin(curve)) >= self.patience:   # no improvement in the last `patience` epochs
+                break
+        return np.array(curve)
+
+    def fit(self, X: pd.DataFrame, y: pd.Series):
+        self.cv_curve_ = self.cv_curve(X, y)
+        n_epochs = int(np.argmin(self.cv_curve_)) + 1
+        self.best_params_ = {"n_epochs": n_epochs, "epochs run": len(self.cv_curve_)}
+        self.cv_s2_ = float(self.cv_curve_.min())
+        self.best_estimator_ = LSTMEnsemble(self.hidden, n_epochs,
+                                            self.learning_rate, self.seeds).fit(X, y)
+        return self

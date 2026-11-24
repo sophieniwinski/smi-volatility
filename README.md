@@ -11,7 +11,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 - **Design (2×2):** linear vs non-linear models, each with and without the VIX, so that gains from non-linearity are separated from gains from extra information. Models: HAR, HAR-X, ridge, LASSO, gradient-boosted trees, a small LSTM.
 - **Evaluation:** expanding-window walk-forward forecasts, MSE and QLIKE losses, Diebold–Mariano tests, calm vs turbulent periods. The S&P 500 is used as a robustness check.
 
-**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO and gradient-boosted trees, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks; the LSTM, the S&P 500 repeat and the figures (stage 4) are in progress.
+**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO, gradient-boosted trees and an LSTM, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks; the S&P 500 repeat and the figures (stage 4) are in progress.
 
 ## Repository structure
 
@@ -19,7 +19,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 code/
   01_get_data.py      download the raw data
   02_clean.ipynb      data checks, daily variance, calendar alignment
-  03_model.ipynb      models, walk-forward evaluation and tests (HAR, HAR-X, ridge, LASSO, boosted trees so far)
+  03_model.ipynb      models, walk-forward evaluation and tests (HAR, HAR-X, ridge, LASSO, boosted trees, LSTM)
   04_figures.ipynb    (in progress) figures for the paper
   helpers.py          shared functions: sample dates, estimators, checks, alignment, walk-forward, losses, tests
 data/raw/             downloaded data (not in the repository, see "Data")
@@ -38,6 +38,8 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
+
+The LSTM uses PyTorch on the CPU only. `requirements.txt` points pip to PyTorch's CPU-only package index, so on Linux (for example Nuvolos) it installs the CPU build of about 200 MB instead of the default build with GPU libraries.
 
 To run the notebooks in JupyterLab (for example on Nuvolos), register the environment as a kernel once and choose it in the notebook:
 
@@ -63,11 +65,16 @@ Each notebook runs top to bottom in a freshly started kernel; opening it and cho
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv` | about 5 s |
-| `03_model.ipynb` | `tables/smi_losses.csv`, `tables/smi_dm_tests.csv`, `tables/smi_losses_by_group.csv`, `tables/smi_mean_error_by_group.csv`, `tables/smi_dm_by_group.csv`, `tables/smi_feature_check.csv`, `tables/smi_lasso_features.csv` | about 11 min, of which about 10 min for the boosted trees |
+| `03_model.ipynb` | `tables/smi_losses.csv`, `tables/smi_dm_tests.csv`, `tables/smi_losses_by_group.csv`, `tables/smi_mean_error_by_group.csv`, `tables/smi_dm_by_group.csv`, `tables/smi_feature_check.csv`, `tables/smi_lasso_features.csv`; `tables/smi_lstm_forecasts.csv` and `tables/smi_lstm_architecture.csv` only when rerun (see below) | about 11 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees; about 1 hour more to rerun the LSTMs |
 
-Times measured on a laptop (Apple silicon).
+Times measured on a MacBook Air (Apple M1), using one processor core.
 
-`03_model.ipynb` also has an optional cell, switched off by default (`RUN_GRID_TESTS = False`), that reruns the preliminary tests behind the boosted-tree tuning grid and writes `tables/smi_gbt_grid_tests.csv`. It adds about 10 minutes.
+`03_model.ipynb` has three switches, all off by default:
+- `RUN_LSTM = False`: the LSTM forecasts are read from `tables/smi_lstm_forecasts.csv` instead of being recomputed. Set it to `True` to rerun them and rewrite the file (about 30 minutes for each of the two LSTMs). If the file does not exist, they are computed anyway.
+- `RUN_LSTM_SELECTION = False`: the comparison of LSTM hidden sizes on the first training window is read from `tables/smi_lstm_architecture.csv`. `True` reruns it (about 6 minutes).
+- `RUN_GRID_TESTS = False`: `True` reruns the preliminary tests behind the boosted-tree tuning grid and writes `tables/smi_gbt_grid_tests.csv` (about 10 minutes).
+
+The saved LSTM forecasts in `tables/smi_lstm_forecasts.csv` were computed on a MacBook Air (Apple M1), using one processor core, in about 1 hour (about 30 minutes for each of the two LSTMs); by default the notebook reloads them from that file. The LSTM forecasts are reproducible on the same computer. On another computer the last digits of the calculations can be rounded differently, so a rerun can give slightly different LSTM forecasts; the saved file holds the forecasts reported in the paper.
 
 ## Data
 
@@ -99,6 +106,8 @@ Code optimized with Claude Code (Anthropic) and reviewed by the author. AI use i
 - Diebold, F. X., & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*, 13(3), 253–263.
 - Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. *Annals of Statistics*, 29(5), 1189–1232.
 - Garman, M. B., & Klass, M. J. (1980). On the estimation of security price volatilities from historical data. *Journal of Business*, 53(1), 67–78.
+- Hochreiter, S., & Schmidhuber, J. (1997). Long short-term memory. *Neural Computation*, 9(8), 1735–1780.
+- Kingma, D. P., & Ba, J. (2015). Adam: A method for stochastic optimization. *3rd International Conference on Learning Representations (ICLR)*.
 - Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708.
 - Parkinson, M. (1980). The extreme value method for estimating the variance of the rate of return. *Journal of Business*, 53(1), 61–65.
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *Journal of Econometrics*, 160(1), 246–256.

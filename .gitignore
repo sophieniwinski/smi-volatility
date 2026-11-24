@@ -1,4 +1,4 @@
-# Drafted with Claude Code (Anthropic): files that must not be committed
+# Files that must not be committed
 
 # Python environment and caches
 .venv/
