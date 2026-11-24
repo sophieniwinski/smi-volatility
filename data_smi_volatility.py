@@ -13,8 +13,6 @@ What this script does:
   5. Counts Swiss vs US calendar mismatches.
   6. Computes daily Garman-Klass volatility (preview of the target).
   7. Saves two figures in figures/ and the clean SMI sample in data/clean/.
-
-Code drafted with Claude (Anthropic); declared in the paper's tools appendix.
 """
 
 from pathlib import Path

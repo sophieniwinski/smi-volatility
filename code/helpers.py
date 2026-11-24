@@ -13,8 +13,6 @@ Contents
      the boosted trees, losses, definitions of calm, high-volatility and
      shock weeks
   6. Diebold-Mariano tests with Newey-West (HAC) standard errors
-
-Code drafted with Claude Code (Anthropic); declared in the paper's tools appendix.
 """
 
 import math

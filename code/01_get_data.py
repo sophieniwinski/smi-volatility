@@ -13,8 +13,6 @@ Each run downloads again and overwrites the files in data/raw/.
 No cleaning happens here: that is done in 02_clean.ipynb.
 
 Run from the project root:   python code/01_get_data.py
-
-Code drafted with Claude Code (Anthropic); declared in the paper's tools appendix.
 """
 
 import pandas as pd
