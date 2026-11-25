@@ -1,0 +1,19 @@
+model,setting,edge,edge value,years at edge,years
+Ridge,alpha,smallest,1.0,0,22
+Ridge,alpha,largest,10000.0,0,22
+Ridge + VIX,alpha,smallest,1.0,0,22
+Ridge + VIX,alpha,largest,10000.0,0,22
+LASSO,alpha,smallest,0.0001,0,22
+LASSO,alpha,largest,0.1,0,22
+LASSO + VIX,alpha,smallest,0.0001,0,22
+LASSO + VIX,alpha,largest,0.1,0,22
+GBT,max_depth,deepest,2.0,1,22
+GBT,min_samples_leaf,smallest,10.0,10,22
+GBT,min_samples_leaf,largest,100.0,9,22
+GBT,n_trees,cap,2000.0,0,22
+GBT + VIX,max_depth,deepest,2.0,7,22
+GBT + VIX,min_samples_leaf,smallest,10.0,6,22
+GBT + VIX,min_samples_leaf,largest,100.0,12,22
+GBT + VIX,n_trees,cap,2000.0,0,22
+LSTM,epochs run,cap,200.0,0,22
+LSTM + VIX,epochs run,cap,200.0,0,22

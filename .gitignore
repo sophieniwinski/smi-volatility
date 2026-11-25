@@ -13,6 +13,10 @@ data/raw/
 # Run code/01_get_data.py, then code/02_clean.ipynb, to rebuild them.
 data/clean/
 
+# Executed copy of 03_model.ipynb with MARKET = "spx" (README: reproducing the S&P 500 results).
+# The S&P 500 results are in tables/spx_*.csv.
+code/03_model_spx.ipynb
+
 # Editor and system files
 .vscode/
 .DS_Store

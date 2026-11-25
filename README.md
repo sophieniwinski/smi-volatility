@@ -11,7 +11,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 - **Design (2×2):** linear vs non-linear models, each with and without the VIX, so that gains from non-linearity are separated from gains from extra information. Models: HAR, HAR-X, ridge, LASSO, gradient-boosted trees, a small LSTM.
 - **Evaluation:** expanding-window walk-forward forecasts, MSE and QLIKE losses, Diebold–Mariano tests, calm vs turbulent periods. The S&P 500 is used as a robustness check.
 
-**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO, gradient-boosted trees and an LSTM, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks; the S&P 500 repeat and the figures (stage 4) are in progress.
+**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO, gradient-boosted trees and an LSTM, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks, for the SMI and, as a robustness check, the S&P 500; the figures (stage 4) are in progress.
 
 ## Repository structure
 
@@ -56,7 +56,7 @@ From the project root, with the environment activated:
 ```bash
 python code/01_get_data.py                                                # 1. download
 jupyter nbconvert --to notebook --execute --inplace code/02_clean.ipynb   # 2. clean
-jupyter nbconvert --to notebook --execute --inplace code/03_model.ipynb   # 3. models and tests
+jupyter nbconvert --to notebook --execute --inplace code/03_model.ipynb   # 3. models and tests (SMI)
 ```
 
 Each notebook runs top to bottom in a freshly started kernel; opening it and choosing *Run All* gives the same result.
@@ -65,16 +65,49 @@ Each notebook runs top to bottom in a freshly started kernel; opening it and cho
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv` | about 5 s |
-| `03_model.ipynb` | `tables/smi_losses.csv`, `tables/smi_dm_tests.csv`, `tables/smi_losses_by_group.csv`, `tables/smi_mean_error_by_group.csv`, `tables/smi_dm_by_group.csv`, `tables/smi_feature_check.csv`, `tables/smi_lasso_features.csv`; `tables/smi_lstm_forecasts.csv` and `tables/smi_lstm_architecture.csv` only when rerun (see below) | about 11 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees; about 1 hour more to rerun the LSTMs |
+| `03_model.ipynb` | the `smi_` tables in `tables/` (listed below) | about 11 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees; about 1 hour more to rerun the LSTMs |
+| `03_model.ipynb` with `MARKET = "spx"` | the `spx_` tables in `tables/` (listed below) | about 16 min with the saved LSTM forecasts (the default), of which about 14 min for the boosted trees; about 70 min more to rerun the LSTMs |
 
 Times measured on a MacBook Air (Apple M1), using one processor core.
 
-`03_model.ipynb` has three switches, all off by default:
-- `RUN_LSTM = False`: the LSTM forecasts are read from `tables/smi_lstm_forecasts.csv` instead of being recomputed. Set it to `True` to rerun them and rewrite the file (about 30 minutes for each of the two LSTMs). If the file does not exist, they are computed anyway.
+**Tables written by `03_model.ipynb`**, in `tables/`. The SMI tables have the prefix `smi_`; with `MARKET = "spx"` the same tables are written with the prefix `spx_` (for example `tables/spx_dm_tests.csv`).
+
+| Table | Content | Step |
+|---|---|---|
+| `smi_penalties_by_year.csv` | penalty α chosen each year for ridge and LASSO | 6 |
+| `smi_lasso_features.csv` | features kept by LASSO each year | 6 |
+| `smi_gbt_settings_by_year.csv` | tree depth, leaf size and number of trees chosen each year | 7 |
+| `smi_lstm_forecasts.csv` | LSTM forecasts, with the epochs and s² of each year; reloaded by default (see the switches below) | 8 |
+| `smi_lstm_epochs_by_year.csv` | number of epochs and s² chosen each year for the LSTMs | 8 |
+| `smi_grid_edge_counts.csv` | number of years in which a chosen setting is at an edge of its grid or at a cap (ridge, LASSO, boosted trees, LSTMs) | 6–8 |
+| `smi_losses.csv` | mean losses (MSE and QLIKE) over all weeks | 9 |
+| `smi_dm_lag_choice.csv` | autocorrelation of the loss differences and DM statistics for 0 to 44 Newey–West lags, behind the choice of 22 lags | 10 |
+| `smi_dm_tests.csv` | Diebold–Mariano tests | 10 |
+| `smi_feature_check.csv` | ridge on growing feature sets: where the gain over HAR comes from | 11 |
+| `smi_groups_by_year.csv` | thresholds and shares of high-volatility, shock and calm weeks in each test year | 12 |
+| `smi_losses_by_group.csv`, `smi_mean_error_by_group.csv`, `smi_dm_by_group.csv` | losses, mean forecast errors and Diebold–Mariano tests on all, calm, high-volatility and shock weeks | 12 |
+| `smi_losses_by_year.csv` | losses of every model in each test year, with that year's realised volatility | 13 |
+
+Three more tables come from optional cells, written only when their switch is on (see below): `smi_lstm_architecture.csv` (the choice of the LSTM's hidden size, SMI only), `smi_gbt_grid_tests.csv` (the tests behind the boosted-tree grid, SMI only) and `spx_grid_edge_tests.csv` (tests beyond the edges of the grids, run for the S&P 500).
+
+**Reproducing the S&P 500 results (robustness check).** After stages 1 and 2 (`02_clean.ipynb` writes `data/clean/spx_clean.csv` together with the SMI data):
+1. In the first code cell of `code/03_model.ipynb`, change `MARKET = "smi"` to `MARKET = "spx"` and save the notebook.
+2. From the project root, run
+   ```bash
+   jupyter nbconvert --to notebook --execute code/03_model.ipynb --output 03_model_spx.ipynb
+   ```
+   This writes every S&P 500 table listed above to `tables/` (prefix `spx_`), reading the LSTM forecasts from `tables/spx_lstm_forecasts.csv`, and saves the executed notebook with the S&P 500 outputs as `code/03_model_spx.ipynb`. That copy is not part of the repository and can be deleted; `code/03_model.ipynb` keeps its SMI outputs. Choosing *Run All* in the notebook gives the same tables, but the notebook then shows the S&P 500 outputs.
+3. Change `MARKET` back to `"smi"` and save the notebook.
+
+The SMI tables are not touched. Every setting stays the same as for the SMI: models, features, yearly refits, 5-day gap, tuning grids, bias correction, definitions of turbulent weeks, Diebold–Mariano tests and the LSTM's 64 hidden units. The S&P 500 daily variance uses the Parkinson estimator on every day, and the VIX is used on the same day. The tuning grids were designed on the SMI; on the S&P 500 the chosen settings are more often at a lower edge of the grid (`tables/spx_grid_edge_counts.csv`), and the optional edge tests (`RUN_EDGE_TESTS`, `tables/spx_grid_edge_tests.csv`) measure how much this matters (see the last cell of the notebook). The notebook in the repository shows the SMI run, and the numbers quoted in its text are SMI results.
+
+`03_model.ipynb` has four switches, all off by default:
+- `RUN_LSTM = False`: the LSTM forecasts are read from `tables/smi_lstm_forecasts.csv` (`tables/spx_lstm_forecasts.csv` for the S&P 500) instead of being recomputed. Set it to `True` to rerun them and rewrite the file (about 30 minutes for each of the two LSTMs on the SMI, 30 to 40 minutes on the S&P 500). If the file does not exist, they are computed anyway.
 - `RUN_LSTM_SELECTION = False`: the comparison of LSTM hidden sizes on the first training window is read from `tables/smi_lstm_architecture.csv`. `True` reruns it (about 6 minutes).
 - `RUN_GRID_TESTS = False`: `True` reruns the preliminary tests behind the boosted-tree tuning grid and writes `tables/smi_gbt_grid_tests.csv` (about 10 minutes).
+- `RUN_EDGE_TESTS = False`: `True` tests settings beyond the edges of the ridge, LASSO and boosted-tree grids, inside the training windows, and writes `tables/smi_grid_edge_tests.csv` (`tables/spx_grid_edge_tests.csv` for the S&P 500; about 7 minutes). The grids used for the forecasts are not changed.
 
-The saved LSTM forecasts in `tables/smi_lstm_forecasts.csv` were computed on a MacBook Air (Apple M1), using one processor core, in about 1 hour (about 30 minutes for each of the two LSTMs); by default the notebook reloads them from that file. The LSTM forecasts are reproducible on the same computer. On another computer the last digits of the calculations can be rounded differently, so a rerun can give slightly different LSTM forecasts; the saved file holds the forecasts reported in the paper.
+The saved LSTM forecasts in `tables/smi_lstm_forecasts.csv` were computed on a MacBook Air (Apple M1), using one processor core, in about 1 hour (about 30 minutes for each of the two LSTMs), and those in `tables/spx_lstm_forecasts.csv` on the same computer in about 70 minutes (29 and 38 minutes for the two LSTMs); by default the notebook reloads them from these files. The LSTM forecasts are reproducible on the same computer. On another computer the last digits of the calculations can be rounded differently, so a rerun can give slightly different LSTM forecasts; the saved file holds the forecasts reported in the paper.
 
 ## Data
 
