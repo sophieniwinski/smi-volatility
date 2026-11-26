@@ -16,6 +16,8 @@ data/clean/
 # Executed copy of 03_model.ipynb with MARKET = "spx" (README: reproducing the S&P 500 results).
 # The S&P 500 results are in tables/spx_*.csv.
 code/03_model_spx.ipynb
+# Executed copy of an LSTM test run (LSTM_TEST_YEAR, README); it writes nothing else.
+code/03_model_lstm_test.ipynb
 
 # Editor and system files
 .vscode/

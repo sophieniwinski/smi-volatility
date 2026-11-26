@@ -30,13 +30,17 @@ figures/              figures written by the code
 
 ## Install
 
-Requires Python 3.12 (tested with 3.12.4). From the project root:
+Requires Python 3.12 (tested with 3.12.4; check with `python3 --version`). On a fresh machine, for example in a Nuvolos terminal:
 
 ```bash
+git clone https://github.com/sophieniwinski/smi-volatility.git
+cd smi-volatility
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
+
+If the repository is private, `git clone` asks for a GitHub user name and, instead of the password, a personal access token. Every command below runs from the project root (`smi-volatility/`) with the environment activated; in a new terminal, run `cd smi-volatility` and `source .venv/bin/activate` again.
 
 The LSTM uses PyTorch on the CPU only. `requirements.txt` points pip to PyTorch's CPU-only package index, so on Linux (for example Nuvolos) it installs the CPU build of about 200 MB instead of the default build with GPU libraries.
 
@@ -50,30 +54,29 @@ In VS Code, select `.venv` as the notebook kernel.
 
 ## Run order
 
-From the project root, with the environment activated:
+From the project root, with the environment activated, in this order:
 
 ```bash
-python code/01_get_data.py                                                # 1. download
+python code/01_get_data.py                                                # 1. download (needs internet)
 jupyter nbconvert --to notebook --execute --inplace code/02_clean.ipynb   # 2. clean
-jupyter nbconvert --to notebook --execute --inplace code/03_model.ipynb   # 3. models and tests (SMI)
+jupyter nbconvert --to notebook --execute --inplace code/03_model.ipynb   # 3. models and tests, SMI
+MARKET=spx jupyter nbconvert --to notebook --execute code/03_model.ipynb --output 03_model_spx.ipynb   # 3. S&P 500
 jupyter nbconvert --to notebook --execute --inplace code/04_figures.ipynb # 4. figures and LaTeX tables
 ```
 
-Stage 4 also uses the S&P 500 tables of stage 3 (`tables/spx_*.csv`, in the repository); to rebuild them, run the S&P 500 version of `03_model.ipynb` (see below) before `04_figures.ipynb`.
-
-Each notebook runs top to bottom in a freshly started kernel; opening it and choosing *Run All* gives the same result.
+Each `jupyter nbconvert --execute` runs a notebook top to bottom in a freshly started kernel of the activated environment; `--inplace` saves the outputs into the notebook. Opening a notebook and choosing *Run All* gives the same result (for the SMI, the default). The S&P 500 run comes before stage 4, which uses the tables of both markets. To compare a run with the results in the repository, `git diff --stat tables/` lists the tables whose content changed.
 
 | Stage | Output | Running time |
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv`, `tables/copied_open_by_year.csv` | about 5 s |
 | `03_model.ipynb` | the `smi_` tables in `tables/` (listed below) | about 11 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees; about 1 hour more to rerun the LSTMs |
-| `03_model.ipynb` with `MARKET = "spx"` | the `spx_` tables in `tables/` (listed below) | about 16 min with the saved LSTM forecasts (the default), of which about 14 min for the boosted trees; about 70 min more to rerun the LSTMs |
+| `03_model.ipynb` with `MARKET=spx` | the `spx_` tables in `tables/` (listed below) | about 16 min with the saved LSTM forecasts (the default), of which about 14 min for the boosted trees; about 70 min more to rerun the LSTMs |
 | `04_figures.ipynb` | `figures/*.pdf` and `figures/*.png`, `tables/latex/*.tex`, `tables/smi_ridge_vs_har_by_year.csv` (listed below) | about 10 s |
 
 Times measured on a MacBook Air (Apple M1), using one processor core.
 
-**Tables written by `03_model.ipynb`**, in `tables/`. The SMI tables have the prefix `smi_`; with `MARKET = "spx"` the same tables are written with the prefix `spx_` (for example `tables/spx_dm_tests.csv`).
+**Tables written by `03_model.ipynb`**, in `tables/`. The SMI tables have the prefix `smi_`; with `MARKET=spx` the same tables are written with the prefix `spx_` (for example `tables/spx_dm_tests.csv`).
 
 | Table | Content | Step |
 |---|---|---|
@@ -93,24 +96,31 @@ Times measured on a MacBook Air (Apple M1), using one processor core.
 
 Three more tables come from optional cells, written only when their switch is on (see below): `smi_lstm_architecture.csv` (the choice of the LSTM's hidden size, SMI only), `smi_gbt_grid_tests.csv` (the tests behind the boosted-tree grid, SMI only) and `spx_grid_edge_tests.csv` (tests beyond the edges of the grids, run for the S&P 500).
 
-**Reproducing the S&P 500 results (robustness check).** After stages 1 and 2 (`02_clean.ipynb` writes `data/clean/spx_clean.csv` together with the SMI data):
-1. In the first code cell of `code/03_model.ipynb`, change `MARKET = "smi"` to `MARKET = "spx"` and save the notebook.
-2. From the project root, run
-   ```bash
-   jupyter nbconvert --to notebook --execute code/03_model.ipynb --output 03_model_spx.ipynb
-   ```
-   This writes every S&P 500 table listed above to `tables/` (prefix `spx_`), reading the LSTM forecasts from `tables/spx_lstm_forecasts.csv`, and saves the executed notebook with the S&P 500 outputs as `code/03_model_spx.ipynb`. That copy is not part of the repository and can be deleted; `code/03_model.ipynb` keeps its SMI outputs. Choosing *Run All* in the notebook gives the same tables, but the notebook then shows the S&P 500 outputs.
-3. Change `MARKET` back to `"smi"` and save the notebook.
+**Reproducing the S&P 500 results (robustness check).** The fourth command of the run order does it:
+
+```bash
+MARKET=spx jupyter nbconvert --to notebook --execute code/03_model.ipynb --output 03_model_spx.ipynb
+```
+
+`MARKET=spx` before the command sets the market for this command only; the first code cell of `03_model.ipynb` reads it, and without it the market is the SMI. The run writes every S&P 500 table listed above to `tables/` (prefix `spx_`), reading the LSTM forecasts from `tables/spx_lstm_forecasts.csv`, and saves the executed notebook with the S&P 500 outputs as `code/03_model_spx.ipynb`, a copy that is not part of the repository (it is listed in `.gitignore`). `code/03_model.ipynb` keeps its SMI outputs, and nothing has to be set back. In Windows PowerShell, run `$env:MARKET = "spx"` first, the command without `MARKET=spx`, then `Remove-Item Env:MARKET`. To see the S&P 500 run in Jupyter instead, change the default `"smi"` in `MARKET = os.environ.get("MARKET", "smi")` (first code cell) to `"spx"`, choose *Run All*, and change it back afterwards.
 
 The SMI tables are not touched. Every setting stays the same as for the SMI: models, features, yearly refits, 5-day gap, tuning grids, bias correction, definitions of turbulent weeks, Diebold–Mariano tests and the LSTM's 64 hidden units. The S&P 500 daily variance uses the Parkinson estimator on every day, and the VIX is used on the same day. The tuning grids were designed on the SMI; on the S&P 500 the chosen settings are more often at a lower edge of the grid (`tables/spx_grid_edge_counts.csv`), and the optional edge tests (`RUN_EDGE_TESTS`, `tables/spx_grid_edge_tests.csv`) measure how much this matters (see the last cell of the notebook). The notebook in the repository shows the SMI run, and the numbers quoted in its text are SMI results.
 
-`03_model.ipynb` has four switches, all off by default:
+`03_model.ipynb` has two settings given from the terminal, `MARKET` (above) and `LSTM_TEST_YEAR` (below), and four switches set in the notebook, all off by default:
 - `RUN_LSTM = False`: the LSTM forecasts are read from `tables/smi_lstm_forecasts.csv` (`tables/spx_lstm_forecasts.csv` for the S&P 500) instead of being recomputed. Set it to `True` to rerun them and rewrite the file (about 30 minutes for each of the two LSTMs on the SMI, 30 to 40 minutes on the S&P 500). If the file does not exist, they are computed anyway.
 - `RUN_LSTM_SELECTION = False`: the comparison of LSTM hidden sizes on the first training window is read from `tables/smi_lstm_architecture.csv`. `True` reruns it (about 6 minutes).
 - `RUN_GRID_TESTS = False`: `True` reruns the preliminary tests behind the boosted-tree tuning grid and writes `tables/smi_gbt_grid_tests.csv` (about 10 minutes).
 - `RUN_EDGE_TESTS = False`: `True` tests settings beyond the edges of the ridge, LASSO and boosted-tree grids, inside the training windows, and writes `tables/smi_grid_edge_tests.csv` (`tables/spx_grid_edge_tests.csv` for the S&P 500; about 7 minutes). The grids used for the forecasts are not changed.
 
 The saved LSTM forecasts in `tables/smi_lstm_forecasts.csv` were computed on a MacBook Air (Apple M1), using one processor core, in about 1 hour (about 30 minutes for each of the two LSTMs), and those in `tables/spx_lstm_forecasts.csv` on the same computer in about 70 minutes (29 and 38 minutes for the two LSTMs); by default the notebook reloads them from these files. The LSTM forecasts are reproducible on the same computer. On another computer the last digits of the calculations can be rounded differently, so a rerun can give slightly different LSTM forecasts; the saved file holds the forecasts reported in the paper.
+
+**LSTM test run (`LSTM_TEST_YEAR`).** To check that the LSTMs run on another computer (for example Nuvolos) and how long they take, without the full hour, train them for one test year only:
+
+```bash
+LSTM_TEST_YEAR=2005 jupyter nbconvert --to notebook --execute code/03_model.ipynb --output 03_model_lstm_test.ipynb
+```
+
+The notebook runs as usual on the saved LSTM forecasts and, in the cell after the LSTM walk-forward (step 8), also trains both LSTMs for that test year and prints their running time and the largest difference from the saved forecasts of that year. **A test run writes nothing to `tables/`**, so it cannot overwrite the saved results; the executed copy `code/03_model_lstm_test.ipynb` is not part of the repository (it is listed in `.gitignore`). On the MacBook Air, the two LSTMs of 2005 took about 1 minute each, and the largest difference was 0; on another computer a small difference is expected (see above). Later test years have longer training windows and take longer: over all 22 years the LSTMs average about 1.4 minutes per year each. The rest of the notebook takes its usual time (about 11 minutes).
 
 **Figures and LaTeX tables written by `04_figures.ipynb`.** The notebook only reads `data/clean/` and `tables/`; it fits no model. Each figure is saved to `figures/` as PDF (for LaTeX) and PNG, 6.3 inches wide (the text width of an A4 page with 2.5 cm margins), with colour-blind-safe colours (Okabe and Ito, 2008) and the same colour for each model family in every figure.
 
