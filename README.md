@@ -11,7 +11,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 - **Design (2×2):** linear vs non-linear models, each with and without the VIX, so that gains from non-linearity are separated from gains from extra information. Models: HAR, HAR-X, ridge, LASSO, gradient-boosted trees, a small LSTM.
 - **Evaluation:** expanding-window walk-forward forecasts, MSE and QLIKE losses, Diebold–Mariano tests, calm vs turbulent periods. The S&P 500 is used as a robustness check.
 
-**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO, gradient-boosted trees and an LSTM, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks, for the SMI and, as a robustness check, the S&P 500; the figures (stage 4) are in progress.
+**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO, gradient-boosted trees and an LSTM, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks, for the SMI and, as a robustness check, the S&P 500. Stage 4 makes the figures and the LaTeX tables of the paper.
 
 ## Repository structure
 
@@ -20,13 +20,12 @@ code/
   01_get_data.py      download the raw data
   02_clean.ipynb      data checks, daily variance, calendar alignment
   03_model.ipynb      models, walk-forward evaluation and tests (HAR, HAR-X, ridge, LASSO, boosted trees, LSTM)
-  04_figures.ipynb    (in progress) figures for the paper
+  04_figures.ipynb    figures and LaTeX tables for the paper (reads data/clean/ and tables/, fits no model)
   helpers.py          shared functions: sample dates, estimators, checks, alignment, walk-forward, losses, tests
 data/raw/             downloaded data (not in the repository, see "Data")
 data/clean/           clean data written by 02_clean.ipynb (not in the repository, see "Data")
-tables/               tables written by the code (e.g. cleaning_log.csv)
+tables/               tables written by the code (e.g. cleaning_log.csv); LaTeX versions in tables/latex/
 figures/              figures written by the code
-data_smi_volatility.py  first exploration script; removed once 04_figures.ipynb reproduces its figures
 ```
 
 ## Install
@@ -57,16 +56,20 @@ From the project root, with the environment activated:
 python code/01_get_data.py                                                # 1. download
 jupyter nbconvert --to notebook --execute --inplace code/02_clean.ipynb   # 2. clean
 jupyter nbconvert --to notebook --execute --inplace code/03_model.ipynb   # 3. models and tests (SMI)
+jupyter nbconvert --to notebook --execute --inplace code/04_figures.ipynb # 4. figures and LaTeX tables
 ```
+
+Stage 4 also uses the S&P 500 tables of stage 3 (`tables/spx_*.csv`, in the repository); to rebuild them, run the S&P 500 version of `03_model.ipynb` (see below) before `04_figures.ipynb`.
 
 Each notebook runs top to bottom in a freshly started kernel; opening it and choosing *Run All* gives the same result.
 
 | Stage | Output | Running time |
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
-| `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv` | about 5 s |
+| `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv`, `tables/copied_open_by_year.csv` | about 5 s |
 | `03_model.ipynb` | the `smi_` tables in `tables/` (listed below) | about 11 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees; about 1 hour more to rerun the LSTMs |
 | `03_model.ipynb` with `MARKET = "spx"` | the `spx_` tables in `tables/` (listed below) | about 16 min with the saved LSTM forecasts (the default), of which about 14 min for the boosted trees; about 70 min more to rerun the LSTMs |
+| `04_figures.ipynb` | `figures/*.pdf` and `figures/*.png`, `tables/latex/*.tex`, `tables/smi_ridge_vs_har_by_year.csv` (listed below) | about 10 s |
 
 Times measured on a MacBook Air (Apple M1), using one processor core.
 
@@ -109,6 +112,25 @@ The SMI tables are not touched. Every setting stays the same as for the SMI: mod
 
 The saved LSTM forecasts in `tables/smi_lstm_forecasts.csv` were computed on a MacBook Air (Apple M1), using one processor core, in about 1 hour (about 30 minutes for each of the two LSTMs), and those in `tables/spx_lstm_forecasts.csv` on the same computer in about 70 minutes (29 and 38 minutes for the two LSTMs); by default the notebook reloads them from these files. The LSTM forecasts are reproducible on the same computer. On another computer the last digits of the calculations can be rounded differently, so a rerun can give slightly different LSTM forecasts; the saved file holds the forecasts reported in the paper.
 
+**Figures and LaTeX tables written by `04_figures.ipynb`.** The notebook only reads `data/clean/` and `tables/`; it fits no model. Each figure is saved to `figures/` as PDF (for LaTeX) and PNG, 6.3 inches wide (the text width of an A4 page with 2.5 cm margins), with colour-blind-safe colours (Okabe and Ito, 2008) and the same colour for each model family in every figure.
+
+| Figure | File in `figures/` | Content |
+|---|---|---|
+| 1 | `copied_open_share` | share of copied opens per year from 1990, SMI and S&P 500, with the start of the sample |
+| 2 | `smi_volatility_log` | SMI daily volatility and its 22-day average (log scale), test period, largest episodes |
+| 3 | `walk_forward_design` | expanding training windows, yearly refits, the 5-day gap before each test year |
+| 4 | `losses_vs_har` | MSE and QLIKE of every model relative to HAR, with Diebold–Mariano significance |
+| 5 | `smi_qlike_by_year` | QLIKE per test year of HAR, ridge, GBT and LSTM, with realised volatility |
+| 6 | `loss_vs_ridge_by_group` | GBT and LSTM relative to ridge with the same features, by group of forecast days, SMI and S&P 500 |
+| 7 | `smi_lasso_features` | features kept by LASSO in each training window |
+
+The LaTeX tables in `tables/latex/` use the packages `booktabs` and, for the cleaning log, `longtable`:
+- `cleaning_log.tex`: the cleaning log (`longtable`, runs over pages).
+- `smi_feature_check.tex`: the feature check.
+- `smi_dm_tests.tex`, `spx_dm_tests.tex`: the Diebold–Mariano tests, SMI and S&P 500.
+
+Except the cleaning log, each file holds only the `tabular`: include it with `\input{tables/latex/smi_dm_tests.tex}` inside a `table` environment that holds the caption. The notebook also writes `tables/smi_ridge_vs_har_by_year.csv`, a check of where ridge gains over HAR: ridge's QLIKE relative to HAR in each test year, next to the past 5-day returns of that year.
+
 ## Data
 
 The sample runs from 1999-01-01 to 2026-10-31 (last trading day 2026-10-30). The end date is fixed in `code/helpers.py`, so running `01_get_data.py` again returns the same data unless a provider revises its history. The download starts in 1990 so that the data checks can look at the earlier years.
@@ -142,5 +164,6 @@ Code optimized with Claude Code (Anthropic) and reviewed by the author. AI use i
 - Hochreiter, S., & Schmidhuber, J. (1997). Long short-term memory. *Neural Computation*, 9(8), 1735–1780.
 - Kingma, D. P., & Ba, J. (2015). Adam: A method for stochastic optimization. *3rd International Conference on Learning Representations (ICLR)*.
 - Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708.
+- Okabe, M., & Ito, K. (2008). *Color Universal Design (CUD): How to make figures and presentations that are friendly to colorblind people*. https://jfly.uni-koeln.de/color/
 - Parkinson, M. (1980). The extreme value method for estimating the variance of the rate of return. *Journal of Business*, 53(1), 61–65.
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *Journal of Econometrics*, 160(1), 246–256.

@@ -1,0 +1,94 @@
+\begin{longtable}{lll}
+\toprule
+Dataset & Check & Value \\
+\midrule
+\endfirsthead
+\toprule
+Dataset & Check & Value \\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r}{Continued on next page} \\
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+SMI & dates out of order & 0 \\
+SMI & duplicate dates & 0 \\
+SMI & missing: Adj Close & 0 \\
+SMI & missing: Close & 0 \\
+SMI & missing: High & 0 \\
+SMI & missing: Low & 0 \\
+SMI & missing: Open & 0 \\
+SMI & missing: Volume & 0 \\
+SMI & rows in sample & 6989 \\
+SMI & values $\leq$ 0 & 0 \\
+S\&P 500 & dates out of order & 0 \\
+S\&P 500 & duplicate dates & 0 \\
+S\&P 500 & missing: Adj Close & 0 \\
+S\&P 500 & missing: Close & 0 \\
+S\&P 500 & missing: High & 0 \\
+S\&P 500 & missing: Low & 0 \\
+S\&P 500 & missing: Open & 0 \\
+S\&P 500 & missing: Volume & 0 \\
+S\&P 500 & rows in sample & 7000 \\
+S\&P 500 & values $\leq$ 0 & 0 \\
+VIX & dates out of order & 0 \\
+VIX & duplicate dates & 0 \\
+VIX & missing: VIXCLS & 227 \\
+VIX & rows in sample & 7261 \\
+VIX & values $\leq$ 0 & 0 \\
+USD/CHF & dates out of order & 0 \\
+USD/CHF & duplicate dates & 0 \\
+USD/CHF & missing: DEXSZUS & 282 \\
+USD/CHF & rows in sample & 7261 \\
+USD/CHF & values $\leq$ 0 & 0 \\
+SMI & flagged: copied\_open & 23 \\
+SMI & flagged: flat\_day & 4 \\
+SMI & flagged: inconsistent & 0 \\
+S\&P 500 & flagged: copied\_open & 2006 \\
+S\&P 500 & flagged: flat\_day & 0 \\
+S\&P 500 & flagged: inconsistent & 0 \\
+VIX & missing values & 227 \\
+VIX & missing on US trading days & 0 \\
+VIX & longest gap (calendar days) & 7 \\
+VIX & longest gap ends on & 2001-09-17 \\
+VIX & outside plausible range & 0 \\
+USD/CHF & missing values & 282 \\
+USD/CHF & missing on US trading days & 62 \\
+USD/CHF & longest gap (calendar days) & 5 \\
+USD/CHF & longest gap ends on & 2014-12-29 \\
+USD/CHF & outside plausible range & 0 \\
+SMI & dropped: flat day (exchange closed) & 4 \\
+SMI & clean trading days & 6985 \\
+SMI & estimator rule & Garman-Klass, Parkinson on copied-open days \\
+SMI & days using Parkinson & 19 \\
+SMI & copied-open days kept & 19 \\
+SMI & ...of which high or low equals the copied open & 6 \\
+S\&P 500 & dropped: flat day (exchange closed) & 0 \\
+S\&P 500 & clean trading days & 7000 \\
+S\&P 500 & estimator rule & Parkinson on every day \\
+S\&P 500 & days using Parkinson & 7000 \\
+S\&P 500 & copied-open days kept & 2006 \\
+S\&P 500 & ...of which high or low equals the copied open & 621 \\
+SMI & vix: days without a value & 0 \\
+SMI & vix: days with a carried-forward value & 139 \\
+SMI & vix: oldest value used (calendar days) & 4 \\
+SMI & vix: oldest value used on & 2001-09-14 \\
+SMI & chfusd: days without a value & 0 \\
+SMI & chfusd: days with a carried-forward value & 217 \\
+SMI & chfusd: oldest value used (calendar days) & 3 \\
+SMI & chfusd: oldest value used on & 1999-01-18 \\
+S\&P 500 & vix: days without a value & 0 \\
+S\&P 500 & vix: days with a carried-forward value & 0 \\
+S\&P 500 & vix: oldest value used (calendar days) & 0 \\
+S\&P 500 & vix: oldest value used on & 1999-01-04 \\
+S\&P 500 & chfusd: days without a value & 0 \\
+S\&P 500 & chfusd: days with a carried-forward value & 62 \\
+S\&P 500 & chfusd: oldest value used (calendar days) & 3 \\
+S\&P 500 & chfusd: oldest value used on & 1999-10-11 \\
+Calendar & Swiss trading days (clean sample) & 6985 \\
+Calendar & ...with no VIX that day (US holiday) & 139 \\
+Calendar & ...with no USD/CHF rate that day & 217 \\
+Calendar & US trading days with no SMI (Swiss holiday) & 188 \\
+\end{longtable}

@@ -13,5 +13,7 @@ yfinance==1.8.0      # downloads the SMI and S&P 500 from Yahoo Finance
 scikit-learn==1.9.1  # HAR (linear regression) and the machine-learning models
 threadpoolctl==3.8.0 # one core per boosted-tree fit (installed with scikit-learn, imported directly)
 torch==2.15.0        # the LSTM (PyTorch), run on the CPU
+matplotlib==3.11.2   # the figures (04_figures.ipynb)
+jinja2==3.1.6        # pandas needs it to write the LaTeX tables (installed with nbconvert, used directly)
 ipykernel==7.4.0     # runs the notebooks with this environment
 nbconvert==7.17.2    # runs a notebook top to bottom from the terminal
