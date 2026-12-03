@@ -1,0 +1,13 @@
+,MSE (log),MSE (log),QLIKE,QLIKE
+,MCS p-value,eliminated at step,MCS p-value,eliminated at step
+model,,,,
+HAR,0.0,1.0,0.0,1.0
+HAR-X,0.0794,6.0,0.0886,7.0
+Ridge,0.0794,5.0,0.0522,4.0
+Ridge + VIX,0.7014,9.0,0.3356,9.0
+LASSO,0.0794,7.0,0.0886,6.0
+LASSO + VIX,1.0,10.0,1.0,10.0
+GBT,0.002,2.0,0.0076,2.0
+GBT + VIX,0.055,4.0,0.0886,5.0
+LSTM,0.055,3.0,0.0522,3.0
+LSTM + VIX,0.0794,8.0,0.3356,8.0

@@ -1,11 +1,10 @@
 """
 Stage 1 of the SMI volatility project: download the raw data.
 
-Downloads four daily series and saves them unchanged to data/raw/:
+Downloads three daily series and saves them unchanged to data/raw/:
   smi_daily.csv     SMI open/high/low/close       Yahoo Finance (^SSMI)
   spx_daily.csv     S&P 500 open/high/low/close   Yahoo Finance (^GSPC), robustness check
   vix_daily.csv     VIX daily close               FRED (VIXCLS)
-  chfusd_daily.csv  Swiss francs per US dollar    FRED (DEXSZUS)
 
 The download starts in 1990 (full history, used by the data-quality checks)
 and stops at helpers.SAMPLE_END, so every run returns the same sample.
@@ -24,10 +23,9 @@ import helpers as h   # sample dates and folders shared by all stages
 DOWNLOAD_START = "1990-01-01"       # raw data: keep the full history
 YAHOO_TICKERS = {"smi": "^SSMI",    # Swiss Market Index (main analysis)
                  "spx": "^GSPC"}    # S&P 500 (robustness check)
-FRED_SERIES = {"vix": "VIXCLS",     # CBOE Volatility Index, daily close
-               "chfusd": "DEXSZUS"} # Swiss francs per US dollar, daily
+FRED_SERIES = {"vix": "VIXCLS"}     # CBOE Volatility Index, daily close
 SOURCES = {"smi": "Yahoo Finance (^SSMI)", "spx": "Yahoo Finance (^GSPC)",
-           "vix": "FRED (VIXCLS)", "chfusd": "FRED (DEXSZUS)"}
+           "vix": "FRED (VIXCLS)"}
 
 
 # Download one Yahoo Finance ticker

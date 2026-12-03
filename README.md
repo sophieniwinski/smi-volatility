@@ -11,7 +11,7 @@ The project asks whether non-linear machine-learning models forecast next-week v
 - **Design (2×2):** linear vs non-linear models, each with and without the VIX, so that gains from non-linearity are separated from gains from extra information. Models: HAR, HAR-X, ridge, LASSO, gradient-boosted trees, a small LSTM.
 - **Evaluation:** expanding-window walk-forward forecasts, MSE and QLIKE losses, Diebold–Mariano tests, calm vs turbulent periods. The S&P 500 is used as a robustness check.
 
-**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO, gradient-boosted trees and an LSTM, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks, for the SMI and, as a robustness check, the S&P 500. Stage 4 makes the figures and the LaTeX tables of the paper.
+**Status:** data download and cleaning (stages 1–2) are done. Modelling (stage 3) has HAR, HAR-X, ridge, LASSO, gradient-boosted trees and an LSTM, with Diebold–Mariano tests on all weeks and on calm, high-volatility and shock weeks, for the SMI and, as a robustness check, the S&P 500; it also checks the forecast errors, runs Clark–West tests for nested models and a model confidence set, refits ridge and the trees on aggregated inputs, compares tree depths, and evaluates a volatility-targeting portfolio. Stage 4 makes the figures and the LaTeX tables of the paper.
 
 ## Repository structure
 
@@ -40,7 +40,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-If the repository is private, `git clone` asks for a GitHub user name and, instead of the password, a personal access token. Every command below runs from the project root (`smi-volatility/`) with the environment activated; in a new terminal, run `cd smi-volatility` and `source .venv/bin/activate` again.
+Every command below runs from the project root (`smi-volatility/`) with the environment activated; in a new terminal, run `cd smi-volatility` and `source .venv/bin/activate` again.
 
 The LSTM uses PyTorch on the CPU only. `requirements.txt` points pip to PyTorch's CPU-only package index, so on Linux (for example Nuvolos) it installs the CPU build of about 200 MB instead of the default build with GPU libraries.
 
@@ -70,8 +70,8 @@ Each `jupyter nbconvert --execute` runs a notebook top to bottom in a freshly st
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv`, `tables/copied_open_by_year.csv` | about 5 s |
-| `03_model.ipynb` | the `smi_` tables in `tables/` (listed below) | about 11 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees; about 1 hour more to rerun the LSTMs |
-| `03_model.ipynb` with `MARKET=spx` | the `spx_` tables in `tables/` (listed below) | about 16 min with the saved LSTM forecasts (the default), of which about 14 min for the boosted trees; about 70 min more to rerun the LSTMs |
+| `03_model.ipynb` | the `smi_` tables in `tables/` (listed below) | about 14 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees of step 7 and about **TODO** min for steps 14–18; about 1 hour more to rerun the LSTMs |
+| `03_model.ipynb` with `MARKET=spx` | the `spx_` tables in `tables/` (listed below) | about 18 min with the saved LSTM forecasts (the default), of which about 14 min for the boosted trees of step 7; about 70 min more to rerun the LSTMs |
 | `04_figures.ipynb` | `figures/*.pdf` and `figures/*.png`, `tables/latex/*.tex`, `tables/smi_ridge_vs_har_by_year.csv` (listed below) | about 10 s |
 
 Times measured on a MacBook Air (Apple M1), using one processor core.
@@ -90,9 +90,16 @@ Times measured on a MacBook Air (Apple M1), using one processor core.
 | `smi_dm_lag_choice.csv` | autocorrelation of the loss differences and DM statistics for 0 to 44 Newey–West lags, behind the choice of 22 lags | 10 |
 | `smi_dm_tests.csv` | Diebold–Mariano tests | 10 |
 | `smi_feature_check.csv` | ridge on growing feature sets: where the gain over HAR comes from | 11 |
+| `smi_feature_drop.csv` | ridge + VIX with one block of features left out at a time | 11 |
 | `smi_groups_by_year.csv` | thresholds and shares of high-volatility, shock and calm weeks in each test year | 12 |
 | `smi_losses_by_group.csv`, `smi_mean_error_by_group.csv`, `smi_dm_by_group.csv` | losses, mean forecast errors and Diebold–Mariano tests on all, calm, high-volatility and shock weeks | 12 |
 | `smi_losses_by_year.csv` | losses of every model in each test year, with that year's realised volatility | 13 |
+| `smi_error_acf.csv`, `smi_error_moments.csv` | autocorrelation of the out-of-sample errors of HAR and ridge + VIX; mean, spread, skewness, kurtosis and calibration of every model's errors | 14 |
+| `smi_clark_west.csv` | Clark–West tests for nested models (MSE), with the DM p-value of the same pair | 15 |
+| `smi_mcs.csv` | model confidence set of the ten models (MSE and QLIKE), circular block bootstrap of 22 days | 16 |
+| `smi_aggregated_inputs.csv`, `smi_aggregated_dm.csv` | ridge and boosted trees on aggregated inputs (HAR's windows applied to variances and returns), and their Diebold–Mariano tests | 17 |
+| `smi_gbt_depth_check.csv` | best validation MSE at depth 1 and depth 2 in every training window | 17 |
+| `smi_vol_targeting.csv` | volatility-targeting portfolio of every model, and buy and hold | 18 |
 
 Three more tables come from optional cells, written only when their switch is on (see below): `smi_lstm_architecture.csv` (the choice of the LSTM's hidden size, SMI only), `smi_gbt_grid_tests.csv` (the tests behind the boosted-tree grid, SMI only) and `spx_grid_edge_tests.csv` (tests beyond the edges of the grids, run for the S&P 500).
 
@@ -120,24 +127,28 @@ The saved LSTM forecasts in `tables/smi_lstm_forecasts.csv` were computed on a M
 LSTM_TEST_YEAR=2005 jupyter nbconvert --to notebook --execute code/03_model.ipynb --output 03_model_lstm_test.ipynb
 ```
 
-The notebook runs as usual on the saved LSTM forecasts and, in the cell after the LSTM walk-forward (step 8), also trains both LSTMs for that test year and prints their running time and the largest difference from the saved forecasts of that year. **A test run writes nothing to `tables/`**, so it cannot overwrite the saved results; the executed copy `code/03_model_lstm_test.ipynb` is not part of the repository (it is listed in `.gitignore`). On the MacBook Air, the two LSTMs of 2005 took about 1 minute each, and the largest difference was 0; on another computer a small difference is expected (see above). Later test years have longer training windows and take longer: over all 22 years the LSTMs average about 1.4 minutes per year each. The rest of the notebook takes its usual time (about 11 minutes).
+The notebook runs as usual on the saved LSTM forecasts and, in the cell after the LSTM walk-forward (step 8), also trains both LSTMs for that test year and prints their running time and the largest difference from the saved forecasts of that year. **A test run writes nothing to `tables/`**, so it cannot overwrite the saved results; the executed copy `code/03_model_lstm_test.ipynb` is not part of the repository (it is listed in `.gitignore`). On the MacBook Air, the two LSTMs of 2005 took about 1 minute each, and the largest difference was 0; on another computer a small difference is expected (see above). Later test years have longer training windows and take longer: over all 22 years the LSTMs average about 1.4 minutes per year each. The rest of the notebook takes its usual time (see the table above).
 
 **Figures and LaTeX tables written by `04_figures.ipynb`.** The notebook only reads `data/clean/` and `tables/`; it fits no model. Each figure is saved to `figures/` as PDF (for LaTeX) and PNG, 6.3 inches wide (the text width of an A4 page with 2.5 cm margins), with colour-blind-safe colours (Okabe and Ito, 2008) and the same colour for each model family in every figure.
 
-| Figure | File in `figures/` | Content |
+| Figure in the paper | File in `figures/` | Content |
 |---|---|---|
-| 1 | `copied_open_share` | share of copied opens per year from 1990, SMI and S&P 500, with the start of the sample |
-| 2 | `smi_volatility_log` | SMI daily volatility and its 22-day average (log scale), test period, largest episodes |
-| 3 | `walk_forward_design` | expanding training windows, yearly refits, the 5-day gap before each test year |
-| 4 | `losses_vs_har` | MSE and QLIKE of every model relative to HAR, with Diebold–Mariano significance |
-| 5 | `smi_qlike_by_year` | QLIKE per test year of HAR, ridge, GBT and LSTM, with realised volatility |
-| 6 | `loss_vs_ridge_by_group` | GBT and LSTM relative to ridge with the same features, by group of forecast days, SMI and S&P 500 |
-| 7 | `smi_lasso_features` | features kept by LASSO in each training window |
+| 1 | `walk_forward_design` | expanding training windows and yearly refits |
+| 2 | `copied_open_share` | share of copied opens per year from 1990, SMI and S&P 500, with the start of the sample |
+| 3 | `smi_volatility_log` | SMI daily volatility and its 22-day average (log scale), test period, largest episodes |
+| 4 | `smi_autocorrelation` | autocorrelation of the SMI log variance, and of the out-of-sample errors of HAR and ridge + VIX |
+| 5 | `losses_vs_har` | MSE and QLIKE of every model relative to HAR, with Diebold–Mariano significance |
+| 6 | `smi_lasso_features` | features kept by LASSO in each training window |
+| 7 | `smi_qlike_by_year` | QLIKE per test year of HAR, ridge, GBT and LSTM, with realised volatility |
+| 8 | `loss_vs_ridge_by_group` | GBT and LSTM relative to ridge with the same features, by group of forecast days, SMI and S&P 500 |
 
 The LaTeX tables in `tables/latex/` use the packages `booktabs` and, for the cleaning log, `longtable`:
+- `smi_summary_stats.tex`: summary statistics of the SMI return, variance and target (also `tables/smi_summary_stats.csv`).
 - `cleaning_log.tex`: the cleaning log (`longtable`, runs over pages).
 - `smi_feature_check.tex`: the feature check.
 - `smi_dm_tests.tex`, `spx_dm_tests.tex`: the Diebold–Mariano tests, SMI and S&P 500.
+- `smi_cw_mcs.tex`: Clark–West tests and model confidence set p-values.
+- `smi_vol_targeting.tex`: the volatility-targeting portfolios.
 
 Except the cleaning log, each file holds only the `tabular`: include it with `\input{tables/latex/smi_dm_tests.tex}` inside a `table` environment that holds the caption. The notebook also writes `tables/smi_ridge_vs_har_by_year.csv`, a check of where ridge gains over HAR: ridge's QLIKE relative to HAR in each test year, next to the past 5-day returns of that year.
 
@@ -150,7 +161,6 @@ The sample runs from 1999-01-01 to 2026-10-31 (last trading day 2026-10-30). The
 | `smi_daily.csv` | SMI daily open, high, low, close | Yahoo Finance, ticker `^SSMI` | Yahoo Finance terms of use (personal, non-commercial use); index owned by SIX Swiss Exchange. Not redistributed. |
 | `spx_daily.csv` | S&P 500 daily open, high, low, close | Yahoo Finance, ticker `^GSPC` | Yahoo Finance terms of use; index owned by S&P Dow Jones Indices. Not redistributed. |
 | `vix_daily.csv` | CBOE Volatility Index, daily close | FRED, series `VIXCLS` (source: Cboe) | Copyrighted by Cboe, reprinted in FRED with permission; citation required. Not redistributed. |
-| `chfusd_daily.csv` | Swiss francs per US dollar, New York noon rate | FRED, series `DEXSZUS` (source: Board of Governors of the Federal Reserve System, H.10) | Public domain; citation requested. |
 
 Neither `data/raw/` nor `data/clean/` is in the repository (both are listed in `.gitignore`), because the clean files contain the same Yahoo Finance and Cboe values as the raw files. Running `code/01_get_data.py` and then `code/02_clean.ipynb` rebuilds both folders.
 
@@ -158,7 +168,7 @@ Main cleaning decisions (details in `02_clean.ipynb`, counts in `tables/cleaning
 - SMI days whose open equals the previous close are kept and use the Parkinson estimator. The S&P 500 uses Parkinson on every day, because its open is unreliable for long periods (about 97% of days in 1999–2005).
 - Four SMI rows with no price movement and zero volume (24 and 31 December 2008 and 2009) are exchange holidays and are dropped.
 - Extreme days are kept (2008, the SNB decision of 15 January 2015, March 2020).
-- Each index's trading calendar is the master. The VIX and USD/CHF are used on the same day (forecasts are made after the US close), and carried forward on US holidays.
+- Each index's trading calendar is the master. The VIX is used on the same day (forecasts are made after the US close), and carried forward on US holidays.
 
 ## Use of AI tools
 

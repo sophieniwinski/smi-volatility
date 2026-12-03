@@ -15,6 +15,9 @@ Contents
   6. Diebold-Mariano tests with Newey-West (HAC) standard errors
   7. LSTM (PyTorch): input sequences, the network, the number of epochs
      chosen by early stopping on the same folds, the average of 5 seeds
+  8. Further checks: summary statistics and autocorrelations, aggregated
+     return features, Clark-West tests, the model confidence set, and the
+     volatility-targeting portfolio
 """
 
 import math
@@ -166,7 +169,7 @@ def checks_by_year(flagged: pd.DataFrame) -> pd.DataFrame:
 def check_fred_series(series: pd.Series, us_trading_days: pd.DatetimeIndex,
                       low: float, high: float) -> pd.Series:
     """
-    Checks on a daily FRED series (VIX or CHF per USD) inside the sample:
+    Checks on a daily FRED series (the VIX) inside the sample:
       missing values            - FRED lists the date but has no value
       missing on US trading days - no value although the S&P 500 traded
                                   that day (a real gap, not a holiday)
@@ -726,3 +729,164 @@ class TunedLSTM:
         self.best_estimator_ = LSTMEnsemble(self.hidden, n_epochs,
                                             self.learning_rate, self.seeds).fit(X, y)
         return self
+
+
+# ---------------------------------------------------------------
+# 8. Further checks
+# ---------------------------------------------------------------
+# Autocorrelations of a series at several lags
+def autocorrelations(x: pd.Series, lags) -> pd.Series:
+    """Sample autocorrelation of x at each lag in `lags` (pandas autocorr)."""
+    x = pd.Series(x).dropna()
+    return pd.Series({k: x.autocorr(k) for k in lags}, name=x.name)
+
+
+# Summary statistics of several series, one row per series
+def summary_statistics(series: dict) -> pd.DataFrame:
+    """
+    For each named series: number of observations, mean, standard deviation,
+    skewness, excess kurtosis, minimum, maximum and the autocorrelations at
+    lags 1, 5 and 22 (one day, one week, one month).
+    """
+    rows = {}
+    for name, x in series.items():
+        x = pd.Series(x).dropna()
+        rows[name] = {"obs": len(x), "mean": x.mean(), "sd": x.std(),
+                      "skewness": x.skew(), "excess kurtosis": x.kurt(),
+                      "min": x.min(), "max": x.max(),
+                      **{f"AC({k})": x.autocorr(k) for k in (1, 5, 22)}}
+    return pd.DataFrame(rows).T
+
+
+# Aggregated return features: the HAR windows (1, 5, 22 days) applied to returns
+def aggregated_return_features(clean: pd.DataFrame) -> pd.DataFrame:
+    """
+    Past returns summarised over HAR's three windows, for forecast day t:
+      ret_1d, ret_5d, ret_22d          - sum of the daily log returns over
+                                         days t, t-4..t and t-21..t
+      neg_ret_1d, neg_ret_5d, neg_ret_22d - the same sums of the negative
+                                         parts min(r, 0)
+    With HAR's three variance averages (log_var_1d, _5d, _22d) they carry the
+    information of the 66 lag features in nine summary numbers, a form that
+    trees can use with a single split. Every column uses only days up to t.
+    """
+    ret = np.log(clean["Close"]).diff()
+    neg_ret = ret.clip(upper=0)
+    columns = {}
+    for name, series in [("ret", ret), ("neg_ret", neg_ret)]:
+        for k in (1, 5, 22):
+            columns[f"{name}_{k}d"] = series.rolling(k).sum()
+    return pd.DataFrame(columns, index=clean.index)
+
+
+# Clark-West test for nested models
+def clark_west(target: pd.Series, forecast_small: pd.Series, forecast_large: pd.Series,
+               lags: int = DM_LAGS) -> dict:
+    """
+    Clark and West (2007) test of equal MSE when the small model is nested in
+    the large one. Under the null hypothesis the extra parameters of the large
+    model are zero, but estimating them adds noise to its forecasts, so the
+    plain MSE difference is biased against the large model and the
+    Diebold-Mariano test is too conservative. The adjusted loss difference
+        f_t = e_small^2 - [e_large^2 - (forecast_small - forecast_large)^2]
+    removes that noise term. CW = mean(f) / sqrt(newey_west_variance(f) / n);
+    the test is one-sided (the large model is better if CW is large), so
+    p = 1 - Phi(CW) = erfc(CW / sqrt 2) / 2. On the log scale (MSE (log)).
+    """
+    assert target.index.equals(forecast_small.index) and target.index.equals(forecast_large.index)
+    e_small = (target - forecast_small).to_numpy()
+    e_large = (target - forecast_large).to_numpy()
+    gap = (forecast_small - forecast_large).to_numpy()
+    f = e_small ** 2 - (e_large ** 2 - gap ** 2)
+    stat = f.mean() / math.sqrt(newey_west_variance(f, lags) / len(f))
+    return {"CW statistic": stat, "p-value (one-sided)": 0.5 * math.erfc(stat / math.sqrt(2))}
+
+
+# Circular block bootstrap: the rows of one resample
+def circular_block_indices(n: int, block: int, rng: np.random.Generator) -> np.ndarray:
+    """n row numbers made of blocks of `block` consecutive days, each block
+    starting at a random day and wrapping around the end of the sample. Blocks
+    keep the overlap of the 5-day targets and the clustering of losses."""
+    starts = rng.integers(0, n, size=math.ceil(n / block))
+    return ((starts[:, None] + np.arange(block)) % n).ravel()[:n]
+
+
+# Model confidence set
+def model_confidence_set(losses: pd.DataFrame, block: int = DM_LAGS, n_boot: int = 5000,
+                         seed: int = RANDOM_SEED) -> pd.DataFrame:
+    """
+    Model confidence set of Hansen, Lunde and Nason (2011), T_max version.
+    `losses` has one column per model and one row per forecast day. Starting
+    from all models, each step tests whether every remaining model has the
+    same expected loss: for model i, d_i = its mean loss minus the average of
+    the remaining models' mean losses, t_i = d_i / its bootstrap standard
+    error, T_max = max_i t_i, and the p-value is the share of bootstrap
+    resamples (circular blocks of `block` days, recentred) whose T_max is at
+    least as large. The model with the largest t_i is then removed. A model's
+    MCS p-value is the largest p-value of the tests up to and including its
+    removal; the last model gets 1. The models with an MCS p-value of at least
+    alpha form the set that contains the best model with probability 1 - alpha.
+    Every resample uses the same rows for all models, and the seed is fixed.
+    Returns one row per model: MCS p-value and the step at which it left.
+    """
+    L = losses.to_numpy(dtype=float)
+    n, m = L.shape
+    rng = np.random.default_rng(seed)
+    boot_means = np.empty((n_boot, m))
+    for b in range(n_boot):
+        boot_means[b] = L[circular_block_indices(n, block, rng)].mean(axis=0)
+    means = L.mean(axis=0)
+
+    alive, p_running, rows = list(range(m)), 0.0, {}
+    for step in range(1, m):
+        a = np.array(alive)
+        d = means[a] - means[a].mean()
+        d_boot = boot_means[:, a] - boot_means[:, a].mean(axis=1, keepdims=True) - d   # recentred
+        se = np.sqrt((d_boot ** 2).mean(axis=0))
+        t = d / se
+        p = float(((d_boot / se).max(axis=1) >= t.max()).mean())
+        p_running = max(p_running, p)
+        worst = int(a[np.argmax(t)])
+        rows[losses.columns[worst]] = {"MCS p-value": p_running, "eliminated at step": step}
+        alive.remove(worst)
+    rows[losses.columns[alive[0]]] = {"MCS p-value": 1.0, "eliminated at step": m}
+    return pd.DataFrame(rows).T.loc[list(losses.columns)]
+
+
+# Volatility targeting: the daily return of a portfolio scaled by a variance forecast
+def volatility_targeting(next_return: pd.Series, var_forecast: pd.Series,
+                         target_vol: float = 0.10, max_weight: float = 2.0) -> pd.DataFrame:
+    """
+    On forecast day t the portfolio holds the index with weight
+        w_t = min(target daily volatility / sqrt(var_forecast_t), max_weight)
+    and the rest in cash at zero return, so its return on day t+1 is
+    w_t * next_return_t. var_forecast is the bias-corrected daily variance
+    forecast for the next five days; target_vol is annualised (252 days).
+    A forecast that is too high lowers the weight before a calm day, one
+    that is too low raises it before a turbulent day, so better forecasts give
+    a portfolio whose volatility is steadier over time. No transaction costs.
+    """
+    weight = np.minimum(target_vol / math.sqrt(252) / np.sqrt(var_forecast), max_weight)
+    return pd.DataFrame({"weight": weight, "return": weight * next_return})
+
+
+# Performance of a daily return series
+def portfolio_statistics(returns: pd.Series, weight: pd.Series = None) -> dict:
+    """
+    Annualised mean and volatility (252 days), their ratio, maximum drawdown,
+    and the standard deviation over time of the 63-day (three-month) rolling
+    annualised volatility, the volatility of volatility: the smaller it is, the
+    closer the portfolio stays to a constant risk. With `weight`, also the
+    average weight and the average daily turnover, mean |w_t - w_t-1|.
+    """
+    wealth = (1 + returns).cumprod()
+    rolling_vol = returns.rolling(63).std() * math.sqrt(252)
+    out = {"mean return (%)": 100 * 252 * returns.mean(),
+           "volatility (%)": 100 * math.sqrt(252) * returns.std(),
+           "return / volatility": math.sqrt(252) * returns.mean() / returns.std(),
+           "max drawdown (%)": 100 * (wealth / wealth.cummax() - 1).min(),
+           "sd of 3-month volatility (%)": 100 * rolling_vol.std()}
+    if weight is not None:
+        out["mean weight"] = weight.mean()
+        out["turnover per day"] = weight.diff().abs().mean()
+    return out
