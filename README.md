@@ -70,7 +70,7 @@ Each `jupyter nbconvert --execute` runs a notebook top to bottom in a freshly st
 |---|---|---|
 | `01_get_data.py` | `data/raw/*.csv` | about 15 s (needs internet) |
 | `02_clean.ipynb` | `data/clean/smi_clean.csv`, `data/clean/spx_clean.csv`, `tables/cleaning_log.csv`, `tables/copied_open_by_year.csv` | about 5 s |
-| `03_model.ipynb` | the `smi_` tables in `tables/` (listed below) | about 14 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees of step 7 and about **TODO** min for steps 14–18; about 1 hour more to rerun the LSTMs |
+| `03_model.ipynb` | the `smi_` tables in `tables/` (listed below) | about 14 min with the saved LSTM forecasts (the default), of which about 10 min for the boosted trees of step 7 and about 2 min for steps 14–18; about 1 hour more to rerun the LSTMs |
 | `03_model.ipynb` with `MARKET=spx` | the `spx_` tables in `tables/` (listed below) | about 18 min with the saved LSTM forecasts (the default), of which about 14 min for the boosted trees of step 7; about 70 min more to rerun the LSTMs |
 | `04_figures.ipynb` | `figures/*.pdf` and `figures/*.png`, `tables/latex/*.tex`, `tables/smi_ridge_vs_har_by_year.csv` (listed below) | about 10 s |
 
