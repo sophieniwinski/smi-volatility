@@ -93,6 +93,7 @@ Times measured on a MacBook Air (Apple M1), using one processor core.
 | `smi_feature_drop.csv` | ridge + VIX with one block of features left out at a time | 11 |
 | `smi_groups_by_year.csv` | thresholds and shares of high-volatility, shock and calm weeks in each test year | 12 |
 | `smi_losses_by_group.csv`, `smi_mean_error_by_group.csv`, `smi_dm_by_group.csv` | losses, mean forecast errors and Diebold–Mariano tests on all, calm, high-volatility and shock weeks | 12 |
+| `smi_regime_test.csv` | regression test of H2: daily loss difference of each non-linear model against ridge with the same features, regressed on the high-volatility and shock dummies, with Newey–West (HAC) t-tests and a joint Wald test | 12b |
 | `smi_losses_by_year.csv` | losses of every model in each test year, with that year's realised volatility | 13 |
 | `smi_error_acf.csv`, `smi_error_moments.csv` | autocorrelation of the out-of-sample errors of HAR and ridge + VIX; mean, spread, skewness, kurtosis and calibration of every model's errors | 14 |
 | `smi_clark_west.csv` | Clark–West tests for nested models (MSE), with the DM p-value of the same pair | 15 |
@@ -149,6 +150,7 @@ The LaTeX tables in `tables/latex/` use the packages `booktabs` and, for the cle
 - `smi_dm_tests.tex`, `spx_dm_tests.tex`: the Diebold–Mariano tests, SMI and S&P 500.
 - `smi_cw_mcs.tex`: Clark–West tests and model confidence set p-values.
 - `smi_vol_targeting.tex`: the volatility-targeting portfolios.
+- `smi_regime_test.tex`: the regression test of H2 (calm-day difference, changes on high-volatility and shock days, joint Wald test), SMI.
 
 Except the cleaning log, each file holds only the `tabular`: include it with `\input{tables/latex/smi_dm_tests.tex}` inside a `table` environment that holds the caption. The notebook also writes `tables/smi_ridge_vs_har_by_year.csv`, a check of where ridge gains over HAR: ridge's QLIKE relative to HAR in each test year, next to the past 5-day returns of that year.
 
@@ -176,11 +178,14 @@ Code optimized with Claude Code (Anthropic) and reviewed by the author. AI use i
 
 ## References
 
+- Clark, T. E., & West, K. D. (2007). Approximately normal tests for equal predictive accuracy in nested models. *Journal of Econometrics*, 138(1), 291–311.
 - Corsi, F. (2009). A simple approximate long-memory model of realized volatility. *Journal of Financial Econometrics*, 7(2), 174–196.
 - Corsi, F., & Renò, R. (2012). Discrete-time volatility forecasting with persistent leverage effect and the link with continuous-time volatility modeling. *Journal of Business & Economic Statistics*, 30(3), 368–380.
 - Diebold, F. X., & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*, 13(3), 253–263.
 - Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. *Annals of Statistics*, 29(5), 1189–1232.
 - Garman, M. B., & Klass, M. J. (1980). On the estimation of security price volatilities from historical data. *Journal of Business*, 53(1), 67–78.
+- Granger, C. W. J., & Newbold, P. (1976). Forecasting transformed series. *Journal of the Royal Statistical Society: Series B (Methodological)*, 38(2), 189–203.
+- Hansen, P. R., Lunde, A., & Nason, J. M. (2011). The model confidence set. *Econometrica*, 79(2), 453–497.
 - Hochreiter, S., & Schmidhuber, J. (1997). Long short-term memory. *Neural Computation*, 9(8), 1735–1780.
 - Kingma, D. P., & Ba, J. (2015). Adam: A method for stochastic optimization. *3rd International Conference on Learning Representations (ICLR)*.
 - Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708.

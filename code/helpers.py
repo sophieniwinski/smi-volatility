@@ -12,7 +12,8 @@ Contents
   5. Forecasting: HAR features and target, walk-forward splits, tuning of
      the boosted trees, losses, definitions of calm, high-volatility and
      shock weeks
-  6. Diebold-Mariano tests with Newey-West (HAC) standard errors
+  6. Diebold-Mariano tests with Newey-West (HAC) standard errors, and the
+     regression test of whether a loss difference changes across regimes
   7. LSTM (PyTorch): input sequences, the network, the number of epochs
      chosen by early stopping on the same folds, the average of 5 seeds
   8. Further checks: summary statistics and autocorrelations, aggregated
@@ -543,6 +544,49 @@ def diebold_mariano(loss_model: pd.Series, loss_benchmark: pd.Series,
     d = (loss_model - loss_benchmark).to_numpy()
     stat = d.mean() / math.sqrt(newey_west_variance(d, lags) / len(d))
     return {"DM statistic": stat, "p-value": math.erfc(abs(stat) / math.sqrt(2))}
+
+
+# Regression test of whether a loss difference changes across regimes
+def regime_test(d: pd.Series, high: pd.Series, shock: pd.Series,
+                lags: int = DM_LAGS) -> dict:
+    """
+    OLS regression of the daily loss difference d = loss_model - loss_benchmark
+    on two dummies, with calm weeks as the base:
+        d_t = a + b_high * HIGH_t + b_shock * SHOCK_t + e_t.
+    a is the mean difference on calm days (approximately: a day that is both
+    high-volatility and shock has both dummies equal to 1, and the model adds
+    the two effects). b_high and b_shock are how much the difference changes
+    on high-volatility and shock days; negative b: the model gains relative to
+    the benchmark in that regime.
+    Newey-West (HAC) covariance of the coefficients, with the same Bartlett
+    weights, lags and division by n as newey_west_variance:
+        V = (X'X)^-1 (n S) (X'X)^-1,  S = G_0 + sum_k w_k (G_k + G_k'),
+        G_k = sum_t u_t u_{t-k}' / n,  u_t = x_t e_t,  w_k = 1 - k / (lags + 1).
+    With only the intercept this is exactly the Diebold-Mariano test. Each
+    t = coefficient / standard error is approximately standard normal (p =
+    erfc(|t| / sqrt 2), two-sided). The joint Wald test of b_high = b_shock = 0,
+    W = b' V_b^-1 b, is chi-squared with 2 degrees of freedom: p = exp(-W / 2).
+    """
+    assert d.index.equals(high.index) and d.index.equals(shock.index)
+    y = d.to_numpy(dtype=float)
+    X = np.column_stack([np.ones(len(y)), high.to_numpy(dtype=float), shock.to_numpy(dtype=float)])
+    n = len(y)
+    xtx_inv = np.linalg.inv(X.T @ X)
+    coef = xtx_inv @ X.T @ y
+    u = X * (y - X @ coef)[:, None]          # x_t * e_t, one row per day
+    S = u.T @ u / n
+    for k in range(1, lags + 1):
+        G = u[k:].T @ u[:-k] / n
+        S += (1 - k / (lags + 1)) * (G + G.T)
+    V = xtx_inv @ (n * S) @ xtx_inv
+    result = {"days": n, "high-vol days": int(X[:, 1].sum()), "shock days": int(X[:, 2].sum())}
+    for i, name in enumerate(["a (calm)", "b_high", "b_shock"]):
+        t = coef[i] / math.sqrt(V[i, i])
+        result.update({name: coef[i], f"t {name}": t, f"p {name}": math.erfc(abs(t) / math.sqrt(2))})
+    b = coef[1:]
+    wald = float(b @ np.linalg.solve(V[1:, 1:], b))
+    result.update({"Wald b_high = b_shock = 0": wald, "p Wald": math.exp(-wald / 2)})
+    return result
 
 
 # ---------------------------------------------------------------
